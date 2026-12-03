@@ -33,7 +33,7 @@ python3 "$tool" member "$board" --name verifier --role 验证 --task 复核两�
 python3 skills/portable-swarm/scripts/swarm_view.py --board "$board" --port 0
 ```
 
-复制终端输出的完整本机链接。前台运行时按 Ctrl+C 关闭服务。链接仅在运行服务的设备上可用。用远程宿主时，协调者在聊天里列出同样的状态和更新时间。
+复制终端输出的完整本机链接。前台运行时按 Ctrl+C 关闭服务。在 macOS/Linux 需要跨轮复用链接时，运行同一命令并加 `--ensure`。Codex 本机在该命令加 `--codex-thread "$CODEX_THREAD_ID"`，可补显示未登记的直接子代理。链接仅在运行服务的设备上可用。用远程宿主时，协调者在聊天里列出同样的状态和更新时间。
 
 参考 [Google Antigravity Swarm](https://antigravity.google/docs/swarm/)、[DSH 上游](https://github.com/deepseek-ai/deepseek-harness)、[WorkBuddy 官方文档](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Task-Bar)。
 

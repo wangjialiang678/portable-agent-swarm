@@ -17,6 +17,6 @@ description: 在 Codex、WorkBuddy 或 DeepSeek Harness 中协调多代理。用
 
 ## 用户能看到的进展
 
-自动派出并行成员或显式开启时，尽早在用户可以访问的本机启动进度页：运行 `python3 <技能目录>/scripts/swarm_view.py --board <板> --port 0`，把打印的本机链接交给用户。服务仅监听回环地址。云端无法向用户暴露该地址时，用宿主已有界面或在聊天内直接给成员状态表。不要把链接令牌放进公开仓库。聊天继续时复用已有进度页。
+自动派出并行成员或显式开启时，尽早在用户可以访问的本机启动进度页：在 macOS/Linux 运行 `python3 <技能目录>/scripts/swarm_view.py --ensure --board <板>`，把打印的本机链接交给用户。Codex 本机须在同一条命令加 `--codex-thread "$CODEX_THREAD_ID"`，绑定自己的根聊天，以补显示未登记的直接子代理。WorkBuddy 和 DSH 使用基础命令。在没有 POSIX 私有目录和文件锁的系统上，用前台命令 `python3 <技能目录>/scripts/swarm_view.py --board <板> --port 0` 启动一次并复用链接。服务仅监听回环地址。云端无法向用户暴露该地址时，用宿主已有界面或在聊天内直接给成员状态表。不要把链接令牌放进公开仓库。聊天继续时复用已有进度页。
 
 每次派单先登记成员：`python3 <技能目录>/scripts/swarm_board.py member <板> --name <名字> --role <角色> --task <目标> --state active`。等待他人时用 waiting 和 --dependency，阻塞用 blocked，完成用 completed；无法确认用 unknown。协调者将实际宿主状态及里程碑同步到板，成员也可以自报。页面自动刷新最近记录；不把旧快照描述成引擎心跳。发布第一份结果、交给验证、需要用户决定和收工时均及时更新。状态页无需公开内部推理或私信。

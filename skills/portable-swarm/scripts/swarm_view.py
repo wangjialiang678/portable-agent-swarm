@@ -3,7 +3,10 @@
 
 import argparse
 from base64 import b64encode
+from contextlib import contextmanager
 from hashlib import sha256
+import hmac
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -12,6 +15,10 @@ import re
 import secrets
 import sqlite3
 import stat
+import subprocess
+import sys
+import tempfile
+import time
 
 from swarm_board import open_board
 
@@ -38,7 +45,7 @@ def member_name(value):
     return None
 
 
-def read_snapshot(database):
+def read_snapshot(database, codex_thread=None):
     with open_board(database, "ro") as connection:
         columns = {column[1] for column in connection.execute("PRAGMA table_info(events)")}
         time_column = next(
@@ -94,7 +101,12 @@ def read_snapshot(database):
                 if sender_name:
                     get_member(sender_name)["message"] = event
         events.append(event)
-    return {"members": list(members.values()), "events": events}
+    member_rows = list(members.values())
+    if codex_thread:
+        from swarm_codex import merge_codex_members
+
+        member_rows = merge_codex_members(database, member_rows, thread_id=codex_thread)
+    return {"members": member_rows, "events": events}
 
 
 STYLE = """
@@ -244,7 +256,10 @@ function memberRow(member, index, rows) {
   memberStatus.append(status(member.state));
   const activity = cell("task-cell");
   const recent = member.message;
-  activity.append(node("p", member.task || "—", "preview preview-task"));
+  const model = [member.model, member.reasoningEffort ? "推理档位 " + member.reasoningEffort : null]
+    .filter(Boolean).join(" · ");
+  activity.append(node("p", member.task || (member.source === "codex" ? "任务说明待上报" : "—"),
+    "preview preview-task"));
   if (recent?.text) activity.append(node("p", recent.text, "preview preview-message"));
   const dependency = cell("dependency-cell");
   dependency.append(node("p", member.dependency || "—", "preview"));
@@ -254,7 +269,7 @@ function memberRow(member, index, rows) {
   row.append(name, memberStatus, activity, dependency, time);
   rows.append(row);
 
-  if (!member.task && !member.dependency && !recent?.text) {
+  if (!member.task && !member.dependency && !recent?.text && !model) {
     name.append(nameText);
   } else {
     const button = node("button", undefined, "expand");
@@ -271,7 +286,7 @@ function memberRow(member, index, rows) {
     detailCell.colSpan = 5;
     const fields = node("dl");
     for (const [label, value] of [["当前任务", member.task], ["依赖 / 下一步", member.dependency],
-      ["最近公开消息", recent?.text]]) {
+      ["最近公开消息", recent?.text], ["模型", model]]) {
       if (!value) continue;
       const field = node("dd", value);
       if (label === "最近公开消息") field.append(eventTime(recent.time, recent.id));
@@ -295,7 +310,8 @@ function memberRow(member, index, rows) {
       }
     });
   }
-  if (member.role) name.append(node("p", member.role, "role"));
+  const role = [member.role, member.source === "codex" ? "来自 Codex" : null].filter(Boolean).join(" · ");
+  if (role) name.append(node("p", role, "role"));
 }
 
 function eventRow(event) {
@@ -409,6 +425,10 @@ CSP = (
 )
 
 
+def health_proof(instance, challenge):
+    return hmac.digest(instance.encode("ascii"), challenge.encode("ascii"), "sha256").hex()
+
+
 class ViewHandler(BaseHTTPRequestHandler):
     server_version = "SwarmView"
     sys_version = ""
@@ -416,7 +436,7 @@ class ViewHandler(BaseHTTPRequestHandler):
     def log_message(self, format_string, *args):
         pass
 
-    def reply(self, status, content_type, body):
+    def reply(self, status, content_type, body, *, proof=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -424,6 +444,8 @@ class ViewHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if proof is not None:
+            self.send_header("X-Swarm-View-Proof", proof)
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -432,36 +454,191 @@ class ViewHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
-        if (
-            self.headers.get_all("Host") != [self.server.host]
-            or path not in {"/", "/api"}
-            or not secrets.compare_digest(query.encode("latin-1"), self.server.query)
-        ):
+        challenge = re.fullmatch(r"challenge=([A-Za-z0-9_-]{32})", query)
+        authorized_view = path in {"/", "/api"} and secrets.compare_digest(
+            query.encode("latin-1"), self.server.query
+        )
+        authorized_probe = path == "/health" and self.server.instance and challenge
+        if self.headers.get_all("Host") != [self.server.host] or not (authorized_view or authorized_probe):
             self.reply(404, "text/plain; charset=utf-8", b"Not found")
             return
-        if path == "/":
-            self.reply(200, "text/html; charset=utf-8", HTML)
-            return
         try:
-            snapshot = read_snapshot(self.server.database)
+            if self.server.database_key and database_key(self.server.database) != self.server.database_key:
+                raise ValueError("board was replaced")
+            if authorized_probe:
+                proof = health_proof(self.server.instance, challenge.group(1))
+                self.reply(200, "text/plain; charset=utf-8", b"", proof=proof)
+                return
+            if path == "/":
+                self.reply(200, "text/html; charset=utf-8", HTML)
+                return
+            snapshot = read_snapshot(self.server.database, self.server.codex_thread)
         except (OSError, ValueError, sqlite3.Error):
             self.reply(503, "application/json", b'{"error":"board unavailable"}')
             return
         self.reply(200, "application/json", json.dumps(snapshot, ensure_ascii=False).encode("utf-8"))
 
 
+@contextmanager
+def open_private_file(path, flags=os.O_RDONLY):
+    descriptor = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(descriptor, "rb") as file:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("expected a private regular file owned by the current user")
+        yield file
+
+
 def read_token(path):
     if os.name != "posix":
         raise ValueError("--token-file requires POSIX file permissions")
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "rb") as token_file:
-        info = os.fstat(token_file.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            raise ValueError("--token-file must be a private regular file owned by the current user")
+    with open_private_file(path) as token_file:
         token = token_file.read(130)
     if not re.fullmatch(rb"[A-Za-z0-9_-]{32,128}\n?", token):
         raise ValueError("--token-file must contain a URL-safe token of 32 to 128 characters")
     return token.rstrip(b"\n").decode("ascii")
+
+
+def metadata_path(database):
+    return database.with_name(f".{database.name}.swarm-view.json")
+
+
+def database_key(database):
+    info = database.stat()
+    return [info.st_dev, info.st_ino]
+
+
+def read_metadata(path):
+    try:
+        with open_private_file(path) as file:
+            metadata = json.loads(file.read(2048))
+    except (FileNotFoundError, UnicodeError, json.JSONDecodeError, RecursionError):
+        return None
+    if not isinstance(metadata, dict):
+        return None
+    port = metadata.get("port")
+    if type(port) is not int or not 0 < port <= 65535:
+        return None
+    for key in ("token", "instance"):
+        value = metadata.get(key)
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", value):
+            return None
+    return metadata
+
+
+def write_metadata(path, metadata):
+    file = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", delete=False
+    )
+    temporary = Path(file.name)
+    try:
+        with file:
+            json.dump(metadata, file)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def view_url(port, token):
+    host = "127.0.0.1" if port == 80 else f"127.0.0.1:{port}"
+    return f"http://{host}/?token={token}"
+
+
+def view_is_live(metadata):
+    challenge = secrets.token_urlsafe(24)
+    expected = health_proof(metadata["instance"], challenge).encode("ascii")
+    connection = HTTPConnection("127.0.0.1", metadata["port"], timeout=1)
+    try:
+        connection.request("GET", f"/health?challenge={challenge}")
+        response = connection.getresponse()
+        proof = response.getheader("X-Swarm-View-Proof")
+        return (
+            response.status == 200
+            and proof is not None
+            and secrets.compare_digest(proof.encode("latin-1"), expected)
+        )
+    except (OSError, HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
+def require_private_board_dir(database):
+    if os.name != "posix":
+        raise ValueError("--ensure requires POSIX file permissions and locking")
+    info = database.parent.stat()
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError("--ensure requires a private board directory owned by the current user")
+
+
+def ensure_view(database, port, token_file, codex_thread):
+    require_private_board_dir(database)
+    import fcntl
+
+    with open_board(database, "ro"):
+        pass
+    lock_path = database.with_name(f".{database.name}.swarm-view.lock")
+    path = metadata_path(database)
+    with open_private_file(lock_path, os.O_RDWR | os.O_CREAT) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        previous = read_metadata(path)
+        if previous and previous.get("database") == database_key(database) and view_is_live(previous):
+            if previous.get("codex_thread") != codex_thread:
+                raise ValueError("the local view is already running with a different Codex root")
+            return view_url(previous["port"], previous["token"])
+
+        command = [
+            sys.executable, str(Path(__file__).resolve()), "--board", str(database),
+            "--port", str(port), "--ensure-lock-fd", str(lock.fileno()),
+        ]
+        if token_file:
+            read_token(token_file)
+            command.extend(("--token-file", str(token_file.absolute())))
+        if codex_thread:
+            command.extend(("--codex-thread", codex_thread))
+        process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True, pass_fds=(lock.fileno(),),
+        )
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if process.poll() is not None:
+                    raise ValueError("could not start the local swarm view")
+                current = read_metadata(path)
+                if current and current != previous and view_is_live(current):
+                    return view_url(current["port"], current["token"])
+                time.sleep(.05)
+            raise ValueError("timed out starting the local swarm view")
+        except BaseException:
+            if process.poll() is None:
+                process.terminate()
+            raise
+
+
+def serve_view(database, port, token_file, lock_fd, codex_thread):
+    if lock_fd is not None:
+        require_private_board_dir(database)
+    read_snapshot(database, codex_thread)
+    token = read_token(token_file) if token_file else secrets.token_urlsafe(24)
+    with ThreadingHTTPServer(("127.0.0.1", port), ViewHandler) as server:
+        server.database = database
+        server.host = "127.0.0.1" if server.server_port == 80 else f"127.0.0.1:{server.server_port}"
+        server.query = f"token={token}".encode("ascii")
+        server.instance = None
+        server.codex_thread = codex_thread
+        server.database_key = None
+        if lock_fd is None:
+            print(view_url(server.server_port, token), flush=True)
+        else:
+            with os.fdopen(lock_fd, "rb"):
+                server.instance = secrets.token_urlsafe(24)
+                server.database_key = database_key(database)
+                write_metadata(metadata_path(database), {
+                    "port": server.server_port, "token": token, "instance": server.instance,
+                    "database": server.database_key, "codex_thread": codex_thread,
+                })
+        server.serve_forever()
 
 
 def main():
@@ -469,19 +646,20 @@ def main():
     parser.add_argument("--board", required=True, type=Path, metavar="DB")
     parser.add_argument("--port", default=0, type=int)
     parser.add_argument("--token-file", type=Path, metavar="FILE", help="reuse a private token on POSIX")
+    parser.add_argument("--ensure", action="store_true", help="print or start a managed local view")
+    parser.add_argument("--codex-thread", metavar="ROOT_ID", help="include members of this Codex root")
+    parser.add_argument("--ensure-lock-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
+    if args.ensure and args.ensure_lock_fd is not None:
+        parser.error("--ensure and the managed child options cannot be combined")
     try:
         database = args.board.resolve(strict=True)
-        read_snapshot(database)
-        token = read_token(args.token_file) if args.token_file else secrets.token_urlsafe(24)
-        with ThreadingHTTPServer(("127.0.0.1", args.port), ViewHandler) as server:
-            server.database = database
-            server.host = f"127.0.0.1:{server.server_port}"
-            server.query = f"token={token}".encode("ascii")
-            print(f"http://{server.host}/?token={token}", flush=True)
-            server.serve_forever()
+        if args.ensure:
+            print(ensure_view(database, args.port, args.token_file, args.codex_thread), flush=True)
+        else:
+            serve_view(database, args.port, args.token_file, args.ensure_lock_fd, args.codex_thread)
     except KeyboardInterrupt:
         pass
     except (OSError, ValueError, sqlite3.Error) as error:

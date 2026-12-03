@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import tempfile
+import time
 
 
 APPLICATION_ID = 0x53574244  # SWBD
@@ -23,6 +24,7 @@ def connect(path, mode):
 
 
 def init_board():
+    created_at_ms = time.time_ns() // 1_000_000
     directory = Path(tempfile.mkdtemp(prefix="swarm-board-")).resolve()
     database = directory / "board.sqlite3"
     try:
@@ -39,6 +41,8 @@ def init_board():
                     )"""
                 )
                 connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+                connection.execute("CREATE TABLE board_metadata (created_at_ms INTEGER NOT NULL)")
+                connection.execute("INSERT INTO board_metadata VALUES (?)", (created_at_ms,))
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise

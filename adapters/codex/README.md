@@ -1,8 +1,18 @@
 # Codex
 
+在 Codex 的输入框键入 `$portable-swarm` 并选择技能。发送 `$portable-swarm on` 启用当前聊天的蜂群模式，`$portable-swarm status` 查看状态，`$portable-swarm off` 关闭。启用时可在 `on` 后接任务。直接说“用蜂窝模式完成这项任务”也可触发。
+
 希望新聊天默认派单、最多使用十名子代理时，可采用[默认并行规则与模型路由示例](defaults.md)。
 
-在 Codex 的输入框键入 `$portable-swarm` 并选择技能。发送 `$portable-swarm on` 启用当前聊天的蜂群模式，`$portable-swarm status` 查看状态，`$portable-swarm off` 关闭。启用时可在 `on` 后接任务。直接说“用蜂窝模式完成这项任务”也可触发。
+## 成员漏报时怎么看
+
+在协调者所在的 Codex 终端中，用下列命令启动看板。`board` 是该聊天的 SQLite 板路径。再次运行会返回同一个地址。
+
+```sh
+python3 skills/portable-swarm/scripts/swarm_view.py --ensure --board "$board" --codex-thread "$CODEX_THREAD_ID"
+```
+
+页面读取本机 Codex 的线程索引和已关联子线程的近期任务事件，补出本聊天直接派出的成员。点击成员可查已记录的模型和推理档位。成员自行发布的任务、依赖和回执都保存在板上。补出的成员尚无任务说明时，页面会显示“任务说明待上报”。当前读取器依赖本机的状态库格式，宿主不提供这些数据时，页面仍可显示共享板上的成员。WorkBuddy 和 DSH 启动通用看板时省略 `--codex-thread`。
 
 ## Install
 

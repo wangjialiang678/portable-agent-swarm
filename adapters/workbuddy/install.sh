@@ -33,19 +33,39 @@ for item in commands/swarm.md rules/portable-swarm.md; do
     fi
 done
 
-if [ -L "$target_skill" ] || { [ -e "$target_skill" ] && { [ ! -d "$target_skill" ] || ! diff -qr "$source_skill" "$target_skill" >/dev/null; }; }; then
+if [ -L "$target_skill" ] || { [ -e "$target_skill" ] && {
+    [ ! -d "$target_skill" ] ||
+        ! diff -qr -x '__pycache__' -x '*.pyc' -x '*.pyo' "$source_skill" "$target_skill" >/dev/null
+}; }; then
     printf 'Existing project Skill differs: %s\n' "$target_skill" >&2
     exit 1
 fi
 
 mkdir -p "$target_config/commands" "$target_config/rules" "$target_config/skills"
+if [ ! -e "$target_skill" ]; then
+    python3 - "$source_skill" "$target_skill" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+
+source = Path(sys.argv[1])
+target = Path(sys.argv[2])
+with TemporaryDirectory(prefix=".portable-swarm-", dir=target.parent) as directory:
+    staged = Path(directory) / target.name
+    shutil.copytree(
+        source,
+        staged,
+        symlinks=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
+    )
+    staged.rename(target)
+PY
+fi
 for item in commands/swarm.md rules/portable-swarm.md; do
     if [ ! -e "$target_config/$item" ]; then
         cp -n "$source_config/$item" "$target_config/$item"
     fi
 done
-if [ ! -e "$target_skill" ]; then
-    cp -Rn "$source_skill" "$target_skill"
-fi
 
 printf 'WorkBuddy project adapter installed in %s\n' "$target_config"

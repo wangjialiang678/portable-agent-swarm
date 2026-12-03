@@ -1,0 +1,29 @@
+# Codex
+
+在 Codex 的输入框键入 `$portable-swarm` 并选择技能。发送 `$portable-swarm on` 启用当前聊天的蜂群模式，`$portable-swarm status` 查看状态，`$portable-swarm off` 关闭。启用时可在 `on` 后接任务。直接说“用蜂窝模式完成这项任务”也可触发。
+
+## Install
+
+在本仓库根目录运行以下命令。链接会跟随仓库中的 [技能正文](../../skills/portable-swarm/SKILL.md)和相邻脚本生效。
+
+```sh
+mkdir -p "$HOME/.agents/skills"
+skill_link="$HOME/.agents/skills/portable-swarm"
+if [ ! -e "$skill_link" ] && [ ! -L "$skill_link" ]; then
+  ln -s "$PWD/skills/portable-swarm" "$skill_link"
+fi
+```
+
+若目标已存在，先确认指向哪份技能。安装后打开新聊天，CLI 也可用内置 `/skills` 选择 `portable-swarm`。本地技能路径和显式调用方式见 [OpenAI 技能指南](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)。
+
+## Session
+
+启用状态随当前聊天延续。协调者发布模式事件并记录任务板路径，给已派成员发宿主消息，在新成员简报中附上模式、任务板地址、相关事件和验收要求。关闭时发布 `swarm=off` 并通知成员。重新启用前，后续任务继续遵循该聊天适用的默认派单规则。
+
+## Command compatibility
+
+- 本机 Codex CLI `0.169.0` 拒绝 `/swarm on`，报 `Unrecognized command '/swarm'`。从 `$` 菜单选择 `portable-swarm` 并发送 `status` 后，CLI 附上了技能正文，代理读取后返回当前聊天的状态。其 [`/presets` 菜单](https://learn.chatgpt.com/docs/developer-commands?surface=cli#reuse-prompts-and-commands-with-presets)提供编号槽位。
+- 历史自定义提示词入口为 `/prompts:swarm`，本机 CLI 同样报 `Unrecognized command`。仍提供此功能的版本可以将 [swarm.md](swarm.md) 复制到 Codex home 的 `prompts/` 目录，再重启并在命令菜单确认可用。 [OpenAI 自定义提示词指南](https://learn.chatgpt.com/docs/custom-prompts)
+- 本机桌面版捆绑的 Codex `0.171.0-alpha.13.2` 经 App Server `skills/list` 确认发现并启用了该技能。桌面输入框未实测。可用入口见 [OpenAI 桌面命令指南](https://learn.chatgpt.com/docs/reference/slash-commands)。
+
+卸载时将 `~/.agents/skills/portable-swarm` 链接移出扫描目录，仓库里的技能文件会保留。

@@ -45,6 +45,8 @@ dsh --profile headless --patch "$swarm_patch" --json --session-id '<sessionId>' 
 
 取首轮 JSON 的 `sessionId`，在相同工作区、相同 profile 和 `DSH_HOME` 下恢复。用原生工具事件核对 `subagent` 或该版本对应的子代理工具是否真正派单，用 Python 任务板核对两位成员的回执。
 
+使用默认的 `deepseek-official` provider 时，DSH 通过 Anthropic Messages 接口连接 DeepSeek。如需为当前进程设置 `DEEPSEEK_BASE_URL`，使用 Anthropic 格式的根地址。[DeepSeek API 接入说明](https://api-docs.deepseek.com/guides/anthropic_api/)
+
 本机的独立 CLI `0.2.3-alpha.3` 与 `dsh-swarm-board@0.9.7` 可同时装配。随桌面应用提供的 CLI `0.2.2-rc.1` 支持本项目的启动补丁，原插件版本由其兼容性检查跳过。具体命令与版本以当地 `dsh --version` 和 `dsh --profile web --dump-config` 为准。
 
 [DSH 源码](https://github.com/deepseek-ai/deepseek-harness) · [DSH 命令服务](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/interaction/commands) · [dsh-swarm-board](https://github.com/ionaryu/dsh-swarm-board)

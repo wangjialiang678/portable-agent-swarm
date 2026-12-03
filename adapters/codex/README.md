@@ -1,5 +1,7 @@
 # Codex
 
+希望新聊天默认派单、最多使用十名子代理时，可采用[默认并行规则与模型路由示例](defaults.md)。
+
 在 Codex 的输入框键入 `$portable-swarm` 并选择技能。发送 `$portable-swarm on` 启用当前聊天的蜂群模式，`$portable-swarm status` 查看状态，`$portable-swarm off` 关闭。启用时可在 `on` 后接任务。直接说“用蜂窝模式完成这项任务”也可触发。
 
 ## Install

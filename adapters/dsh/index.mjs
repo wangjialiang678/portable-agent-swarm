@@ -14,7 +14,7 @@ const run = promisify(execFile)
 const boardScript = fileURLToPath(new URL(
   '../../skills/portable-swarm/scripts/swarm_board.py', import.meta.url,
 ))
-const source = { kind: 'plugin', plugin: 'portable-swarm' }
+const contextSource = { kind: 'portable-swarm', form: 'instructions' }
 const modePattern = '(?:蜂窝模式|蜂群模式|swarm(?:[ \\t]*模式)?)'
 const delimiter = '(?=$|[\\s:：,，。])'
 const enable = new RegExp(
@@ -50,7 +50,7 @@ function textBlock(text) {
 }
 
 function message(text) {
-  return { id: randomUUID(), role: 'user', source, content: [textBlock(text)] }
+  return { id: randomUUID(), role: 'user', source: contextSource, content: [textBlock(text)] }
 }
 
 async function callBoard(args) {

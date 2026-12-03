@@ -8,6 +8,8 @@ sh adapters/workbuddy/install.sh /path/to/workspace
 
 WorkBuddy 桌面侧在「新建任务」的「选择分组」中选择该文件夹。进入该工作区的新对话，在输入框键入 `/swarm`。命令在支持项目命令补全的版本和会话中可见，补全不可用时可以明确说“用蜂窝模式”。`/swarm off` 或“关闭蜂窝模式”结束当前对话的模式，`/swarm status` 读取状态。具体模式与工具能力以当前 WorkBuddy 会话为准。[WorkBuddy 项目配置](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Project) · [桌面命令补全](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Task-Bar)
 
+本机 WorkBuddy 5.11.3 使用项目补全选择并发送 `/swarm` 后开启了模式。该版桌面把 `/swarm` 交给主代理，项目规则随会话注入。内置原生子代理独立回报，协调者用共享板登记退回和修订。[运行记录](run-notes.md)
+
 ## 虚构示例
 
 ```sh

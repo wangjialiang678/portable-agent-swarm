@@ -1,0 +1,51 @@
+#!/usr/bin/env sh
+set -eu
+
+if [ "$#" -ne 1 ] || [ ! -d "$1" ]; then
+    printf 'Usage: %s EXISTING_WORKSPACE\n' "$0" >&2
+    exit 2
+fi
+
+adapter=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+workspace=$(CDPATH= cd -- "$1" && pwd -P)
+source_config="$adapter/project/.codebuddy"
+source_skill="$adapter/../../skills/portable-swarm"
+target_config="$workspace/.codebuddy"
+target_skill="$target_config/skills/portable-swarm"
+
+if [ ! -f "$source_skill/SKILL.md" ]; then
+    printf 'Shared Skill missing: %s\n' "$source_skill/SKILL.md" >&2
+    exit 1
+fi
+
+for directory in "$target_config" "$target_config/commands" "$target_config/rules" "$target_config/skills"; do
+    if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
+        printf 'Cannot install into: %s\n' "$directory" >&2
+        exit 1
+    fi
+done
+
+for item in commands/swarm.md rules/portable-swarm.md; do
+    target_file="$target_config/$item"
+    if [ -L "$target_file" ] || { [ -e "$target_file" ] && { [ ! -f "$target_file" ] || ! cmp -s "$source_config/$item" "$target_file"; }; }; then
+        printf 'Existing project file differs: %s\n' "$target_file" >&2
+        exit 1
+    fi
+done
+
+if [ -L "$target_skill" ] || { [ -e "$target_skill" ] && { [ ! -d "$target_skill" ] || ! diff -qr "$source_skill" "$target_skill" >/dev/null; }; }; then
+    printf 'Existing project Skill differs: %s\n' "$target_skill" >&2
+    exit 1
+fi
+
+mkdir -p "$target_config/commands" "$target_config/rules" "$target_config/skills"
+for item in commands/swarm.md rules/portable-swarm.md; do
+    if [ ! -e "$target_config/$item" ]; then
+        cp -n "$source_config/$item" "$target_config/$item"
+    fi
+done
+if [ ! -e "$target_skill" ]; then
+    cp -Rn "$source_skill" "$target_skill"
+fi
+
+printf 'WorkBuddy project adapter installed in %s\n' "$target_config"

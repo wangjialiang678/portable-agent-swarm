@@ -1,0 +1,5 @@
+- insert:
+    - id: portable-swarm
+      name: '@portable-agent-swarm/dsh'
+      config:
+        commandName: portable-swarm

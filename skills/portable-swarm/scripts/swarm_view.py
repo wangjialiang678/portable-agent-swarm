@@ -31,7 +31,7 @@ from swarm_panel import HTML, SCRIPT, STYLE
 
 BROADCAST = {"@all", "all"}
 COORDINATOR = "coordinator"
-VIEW_PROTOCOL_VERSION = 7
+VIEW_PROTOCOL_VERSION = 8
 VIEW_VERSION = f"{VIEW_PROTOCOL_VERSION}:{sha256(HTML).hexdigest()}"
 CHAT_HOSTS = ("codex", "workbuddy", "dsh")
 OWNER_HEADER = "X-Swarm-Owner"
@@ -39,6 +39,18 @@ OWNER_API = "/api/owner"
 MESSAGE_API = "/api/owner/message"
 SYSTEM_EVENT_KINDS = {"mode", "member", "review", "item"}
 SUMMARY_LIMIT = 96
+SHORT_MULTILINE_LIMIT = 64
+LINE_BREAK = re.compile(r"\r\n?|\n")
+SENTENCE_BREAK = re.compile(r"(?<=[。！？])|(?<=[.!?])(?=\s|$)")
+HASH_EVIDENCE = re.compile(
+    r"(?:哈希(?:值)?|(?<![a-z0-9_-])(?:hash|sha-?256)(?:[ \t]*(?:摘要|digest))?)"
+    r"[ \t]*(?:[:：=][ \t]*)?`?[0-9a-f]{8,}(?![a-z0-9])",
+    re.I,
+)
+ACTION_REQUEST = re.compile(r"(?:^|[。！？.!?；;，,：:\s])(?:请(?!求|假|款)|麻烦|下一步|接下来|please\b)", re.I)
+LEAD_PUNCTUATION = re.compile(r"[。！？；：，]+|[.!?,;:]+(?=\s|$)")
+LEAD_SEPARATOR = re.compile(r"(?:[^\S\r\n]*(?:\r\n?|\n))+|[^\S\r\n]+")
+MESSAGE_LINK = re.compile(r"\[[^\]\r\n]+\]\(https?://[^\s<>()]+\)|https?://[^\s<>、，。；！？）】]+", re.I)
 STATES = {
     "active": "active", "running": "active", "working": "active", "活跃": "active",
     "waiting": "waiting", "idle": "waiting", "等待": "waiting",
@@ -91,6 +103,79 @@ def summarize_message(message, registered_summary):
     if len(text) > SUMMARY_LIMIT:
         text = text[:SUMMARY_LIMIT - 1].rstrip() + "…"
     return text, source
+
+
+def hash_evidence_boundary(body, start):
+    evidence = HASH_EVIDENCE.search(body, start)
+    if not evidence:
+        return None
+    boundary = None
+    for sentence in SENTENCE_BREAK.finditer(body, start):
+        if sentence.start() > evidence.start():
+            break
+        boundary = sentence.start()
+    # A separate evidence sentence can fold away. Keep an actionable continuation visible.
+    if boundary is not None and not ACTION_REQUEST.search(body[boundary:]):
+        return boundary
+    return None
+
+
+def present_private_message(message, registered_summary):
+    """Give the owner a lead and the browser's UTF-16 offset into the stored body."""
+    body = message.rstrip()
+    start = len(body) - len(body.lstrip())
+    summary = display_value(registered_summary)
+    if not body:
+        return {"lead": summary, "detailStart": None}
+
+    if summary:
+        # Match whole text or a genuine prefix, allowing different line endings and trailing spaces.
+        pattern = r"[^\S\r\n]*(?:\r\n?|\n)".join(
+            re.escape(line.rstrip()) for line in LINE_BREAK.split(summary)
+        )
+        match = re.compile(pattern).match(body, start)
+        if not match:
+            return {"lead": summary, "detailStart": 0}
+        end = match.end()
+        punctuation = LEAD_PUNCTUATION.match(body, end)
+        if punctuation:
+            end = punctuation.end()
+        elif end < len(body) and not (body[end].isspace() or body[end - 1] in "。！？；："):
+            return {"lead": summary, "detailStart": 0}
+    else:
+        first_line = LINE_BREAK.search(body, start)
+        length = len(body) - start
+        if length <= SUMMARY_LIMIT and (not first_line or (
+            length <= SHORT_MULTILINE_LIMIT and len(LINE_BREAK.split(body[start:], maxsplit=3)) <= 3
+        )):
+            end = hash_evidence_boundary(body, start)
+            if end is None:
+                return {"lead": body[start:], "detailStart": None}
+        else:
+            first_line_end = first_line.start() if first_line else len(body)
+            end = min(start + SUMMARY_LIMIT, first_line_end)
+            if end < first_line_end:
+                sentences = list(SENTENCE_BREAK.finditer(body, start, end))
+                words = list(re.finditer(r"\s+", body[start:end]))
+                if sentences:
+                    end = sentences[-1].start()
+                elif words and words[-1].start() >= SUMMARY_LIMIT // 2:
+                    end = start + words[-1].start()
+                for link in MESSAGE_LINK.finditer(body, start):
+                    if link.start() >= end:
+                        break
+                    if end < link.end():
+                        end = link.start() if link.start() > start else link.end()
+                        break
+
+    # Keep indentation within subsequent paragraphs, skipping the separator between blocks.
+    separator = LEAD_SEPARATOR.match(body, end)
+    detail = separator.end() if separator else end
+    return {
+        "lead": body[start:end].rstrip(),
+        "detailStart": len(body[:detail].encode("utf-16-le", errors="surrogatepass")) // 2
+        if detail < len(body) else None,
+    }
 
 
 def read_private_message(database, run_id, event_id):
@@ -206,6 +291,7 @@ def read_snapshot(database, codex_thread=None, run_id=None, *, chat_host=None, o
             if not summary and notice:
                 summary = item_summaries.get((notice["item_id"], notice["item_version"]))
             event["privateSummary"], event["privateSummarySource"] = summarize_message(message, summary)
+            event["privateMessage"] = present_private_message(message, summary)
         if kind == "handoff":
             acknowledged_at = acknowledgements.get(event_id)
             event.update(

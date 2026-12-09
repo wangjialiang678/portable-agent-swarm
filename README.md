@@ -60,7 +60,7 @@ python3 skills/portable-swarm/scripts/swarm_view.py --board "$board" --port 0
 
 ### 查看自己的定向消息
 
-用 `swarm_view.py --ensure --owner --board "$board"` 取得本机个人链接。Codex 追加 `--codex-thread "$CODEX_THREAD_ID"`，其他宿主可用 `--chat-host workbuddy` 或 `--chat-host dsh`。消息先用一至三行说清交了什么；展开查看前十行，长消息再点一次读全文。新消息可用 `post … --summary '请复核终面第二问的原话'` 提供简短的人工摘要，历史消息可从原文提取开头供辨认。[看十行预览的实际效果](docs/message-preview.png)
+用 `swarm_view.py --ensure --owner --board "$board"` 取得本机个人链接。Codex 追加 `--codex-thread "$CODEX_THREAD_ID"`，其他宿主可用 `--chat-host workbuddy` 或 `--chat-host dsh`。短交接直接显示完整内容。例如“第二问缺候选人原话，请整理员补上后交回复核”。收件人看到这句就能接着做。有补充步骤或核验依据时再展开，较长的补充先显示十行。新旧消息都使用这套显示方式；只写了一句话的旧记录会保留原话。[看实际消息卡](docs/message-preview.png)
 
 个人链接包含读取私信的凭据。给其他人看团队进展时，用同一命令省略 `--owner` 获取共享链接；该链接只提供公开记录与定向往来的元数据。本机链接只在运行服务的机器可达。
 

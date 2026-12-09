@@ -96,6 +96,29 @@ class DirectMessageDetailsTest(unittest.TestCase):
             body = error.read().decode("utf-8")
             return error.code, body
 
+    def test_short_messages_keep_all_sentences_in_the_owner_lead(self):
+        for text in (
+            "请补上候选人原话。",
+            "请补上候选人原话。再核对跨轮重复题。",
+            "先读二面记录。\n再核对终面重复题。",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    swarm_view.present_private_message(text, None),
+                    {"lead": text, "detailStart": None},
+                )
+
+    def test_short_technical_tail_is_shown_only_after_the_lead(self):
+        lead = "三个工具均已接通。"
+        text = lead + "两份清单一致，哈希 4858e893a47f。"
+        self.assertEqual(
+            swarm_view.present_private_message(text, None),
+            {
+                "lead": lead,
+                "detailStart": len(lead.encode("utf-16-le")) // 2,
+            },
+        )
+
     def test_owner_summary_and_single_event_detail_are_separate_from_shared_api(self):
         database = self.new_board("owner-boundary")
         run = self.start(database, "owner-run-1")
@@ -187,6 +210,112 @@ class DirectMessageDetailsTest(unittest.TestCase):
         self.assertNotEqual(other_run_id, run_id)
         self.assertGreater(other_id, handoff_id)
         self.assertNotEqual(broadcast_id, system_id)
+
+    def test_explicit_summary_relationships_preserve_unshown_message_text(self):
+        database = self.new_board("owner-summary-relations")
+        run = self.start(database, "owner-summary-relations-run")
+        run_id = run["run_id"]
+
+        same_summary = "两轮材料已核对。"
+        same_id = self.post(
+            database, run_id, "coordinator", "@alice", "message", same_summary, same_summary,
+        )
+
+        prefix_summary = "请复核🧭。"
+        prefix_body = prefix_summary + "后面补充了完整原因。"
+        prefix_id = self.post(
+            database, run_id, "coordinator", "@alice", "message", prefix_body, prefix_summary,
+        )
+
+        independent_summary = "请关注候选人跨轮表述的变化。"
+        independent_body = "第一轮追问近期交付，第二轮追问了同一件事。"
+        independent_id = self.post(
+            database, run_id, "coordinator", "@alice", "message",
+            independent_body, independent_summary,
+        )
+
+        server = self.start_server(database)
+        owner_status, owner_payload = self.request(
+            server, f"/api/owner?token={SHARE_TOKEN}&run={run_id}", owner_token=OWNER_TOKEN,
+        )
+        self.assertEqual(owner_status, 200)
+        owner_events = {event["id"]: event for event in owner_payload["events"]}
+
+        same = owner_events[same_id]["privateMessage"]
+        self.assertEqual(same, {"lead": same_summary, "detailStart": None})
+        prefix = owner_events[prefix_id]["privateMessage"]
+        expected_start = len(prefix_summary.encode("utf-16-le")) // 2
+        self.assertEqual(prefix, {"lead": prefix_summary, "detailStart": expected_start})
+        independent = owner_events[independent_id]["privateMessage"]
+        self.assertEqual(independent, {"lead": independent_summary, "detailStart": 0})
+
+        def utf16_slice(value, start):
+            encoded = value.encode("utf-16-le")
+            return encoded[start * 2:].decode("utf-16-le")
+
+        prefix_status, prefix_detail = self.request(
+            server,
+            f"/api/owner/message?token={SHARE_TOKEN}&run={run_id}&event={prefix_id}",
+            owner_token=OWNER_TOKEN,
+        )
+        self.assertEqual(prefix_status, 200)
+        self.assertEqual(prefix_detail, {"text": prefix_body})
+        self.assertEqual(
+            prefix["lead"] + utf16_slice(prefix_detail["text"], prefix["detailStart"]),
+            prefix_body,
+        )
+
+        independent_status, independent_detail = self.request(
+            server,
+            f"/api/owner/message?token={SHARE_TOKEN}&run={run_id}&event={independent_id}",
+            owner_token=OWNER_TOKEN,
+        )
+        self.assertEqual(independent_status, 200)
+        self.assertEqual(independent_detail, {"text": independent_body})
+        self.assertEqual(utf16_slice(independent_detail["text"], independent["detailStart"]), independent_body)
+
+        shared_status, shared_payload = self.request(
+            server, f"/api?token={SHARE_TOKEN}&run={run_id}",
+        )
+        self.assertEqual(shared_status, 200)
+        shared_text = json.dumps(shared_payload, ensure_ascii=False)
+        self.assertNotIn("privateMessage", shared_text)
+        self.assertNotIn(same_summary, shared_text)
+        self.assertNotIn(prefix_body, shared_text)
+        self.assertNotIn(independent_summary, shared_text)
+
+    def test_legacy_private_message_gets_a_presentation_without_persisted_summary(self):
+        database = self.new_board("owner-legacy-presentation")
+        text = "旧消息首句。后续信息不可丢失。"
+        message_id = int(self.run_cli(
+            "post", database, "--sender", "coordinator", "--to", "@alice",
+            "--kind", "message", "--text", text,
+        ).stdout.strip())
+        with sqlite3.connect(database) as connection:
+            connection.execute("DROP TABLE message_summaries")
+
+        server = self.start_server(database)
+        status, payload = self.request(
+            server, f"/api/owner?token={SHARE_TOKEN}", owner_token=OWNER_TOKEN,
+        )
+        self.assertEqual(status, 200)
+        event = next(event for event in payload["events"] if event["id"] == message_id)
+        presentation = event["privateMessage"]
+        self.assertEqual(presentation, {"lead": text, "detailStart": None})
+        detail_status, detail = self.request(
+            server,
+            f"/api/owner/message?token={SHARE_TOKEN}&run=legacy&event={message_id}",
+            owner_token=OWNER_TOKEN,
+        )
+        self.assertEqual(detail_status, 200)
+        self.assertEqual(detail["text"], text)
+
+        shared_status, shared_payload = self.request(server, f"/api?token={SHARE_TOKEN}")
+        self.assertEqual(shared_status, 200)
+        shared_text = json.dumps(shared_payload, ensure_ascii=False)
+        self.assertNotIn("privateMessage", shared_text)
+        self.assertNotIn("privateSummary", shared_text)
+        self.assertNotIn(text, shared_text)
 
     def test_owner_detail_requires_separate_credential_and_same_run_targeted_event(self):
         database = self.new_board("owner-auth")

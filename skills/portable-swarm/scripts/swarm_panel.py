@@ -809,13 +809,24 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
   font-size: 0.85rem;
 }
 
-.direct-message-summary {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
+.direct-message-summary,
+.direct-message-body {
+  margin: 0;
+  min-width: 0;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.direct-message-summary[data-preview="lead"] {
+  max-height: 4.2em;
+  overflow: hidden;
+}
+
+.direct-message a {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .direct-message-toolbar {
@@ -825,6 +836,11 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
   gap: 0.4rem;
 }
 
+.direct-message-toolbar:has(> .direct-message-toggle[hidden]:only-child),
+.direct-message-expanded:has(> .direct-message-more[hidden]:only-child) {
+  display: none;
+}
+
 .direct-message-expanded {
   display: grid;
   gap: 0.4rem;
@@ -832,17 +848,11 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
 }
 
 .direct-message-body {
-  margin: 0;
   padding-left: 0.65rem;
   border-left: 2px solid var(--border);
-  font: inherit;
-  line-height: 1.4em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  tab-size: 4;
 }
 
-.direct-message-body[data-preview] {
+.direct-message [data-preview="detail"] {
   max-height: 14em;
   overflow: hidden;
 }
@@ -1353,6 +1363,7 @@ SCRIPT = r"""
   "use strict";
 
   const HANDOFF_KINDS = new Set(["handoff", "ready", "check"]);
+  const MESSAGE_LEAD_LINES = 3;
   const MESSAGE_PREVIEW_LINES = 10;
   const CHAT_HOST_LABELS = { codex: "Codex", workbuddy: "WorkBuddy", dsh: "DSH" };
   const CODEX_CHAT_URL = /^codex:\/\/threads\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -1710,6 +1721,7 @@ SCRIPT = r"""
       const memberActor = broadcast && kind === "member" ? eventActor(item.member) : null;
       const directed = Boolean(!broadcast && senderCanonical && toCanonical);
       const canReadMessage = Boolean(owner && directed && Object.hasOwn(item, "privateSummary"));
+      const presentation = canReadMessage && item.privateMessage;
       const normalized = {
         id: item.id,
         sender: typeof item.sender === "string" ? item.sender : "",
@@ -1730,7 +1742,10 @@ SCRIPT = r"""
         itemNotice: item.itemNotice || null,
         canReadMessage,
         privateSummary: canReadMessage ? displayText(item.privateSummary) : null,
-        privateSummarySource: canReadMessage ? item.privateSummarySource : null,
+        privateMessage: presentation ? {
+          lead: displayText(presentation.lead) ? presentation.lead : null,
+          detailStart: presentation.detailStart,
+        } : null,
         publicSummary: directed ? displayText(item.publicSummary) : null,
       };
       events.push(normalized);
@@ -1949,7 +1964,7 @@ SCRIPT = r"""
     if (!focusKey) return false;
     const candidates = container.querySelectorAll("[data-focus-key]");
     for (const candidate of candidates) {
-      if (candidate.dataset.focusKey === focusKey && !candidate.closest("[hidden]")) {
+      if (candidate.dataset.focusKey === focusKey && !candidate.closest('[hidden], [aria-hidden="true"]')) {
         candidate.focus({ preventScroll: true });
         return document.activeElement === candidate;
       }
@@ -2124,21 +2139,39 @@ SCRIPT = r"""
     app.directedMessages.clear();
   }
 
-  async function readDirectedMessage(event, origin) {
+  function directedText(text, className, focusKey) {
+    const node = el("div", undefined, className);
+    text = text.replace(/\r\n?/g, "\n");
+    const links = /\[([^\]\r\n]+)\]\((https?:\/\/[^\s<>()]+)\)|(https?:\/\/[^\s<>、，。；！？）】]+)/gi;
+    let offset = 0;
+    for (const match of text.matchAll(links)) {
+      const url = match[2] || match[3].replace(/[.,;!?]+$/, "");
+      node.append(text.slice(offset, match.index));
+      const link = el("a", match[1] || url);
+      link.href = url;
+      link.rel = "noreferrer";
+      link.target = "_blank";
+      link.dataset.focusKey = focusKey + ":link:" + match.index;
+      node.append(link);
+      offset = match.index + (match[2] ? match[0].length : url.length);
+    }
+    node.append(text.slice(offset));
+    return node;
+  }
+
+  async function readDirectedMessage(event, detailStart) {
     const data = displayedSnapshot();
     if (!data?.owner || !event.canReadMessage) return;
     let state = app.directedMessages.get(event.id);
     if (state?.loading) return;
-    if (state?.text !== undefined) {
-      state.open = !state.open;
-      state.full = false;
-      state.origin = origin;
+    if (detailStart === null || state?.text !== undefined) {
+      app.directedMessages.set(event.id, { ...state, open: !state?.open, full: false });
       renderWorkspace();
       return;
     }
 
     const controller = new AbortController();
-    state = { open: true, loading: true, controller, origin };
+    state = { open: true, loading: true, controller };
     app.directedMessages.set(event.id, state);
     renderWorkspace();
     const query = new URLSearchParams({ token: authToken, run: data.runId || "legacy", event: String(event.id) });
@@ -2149,10 +2182,7 @@ SCRIPT = r"""
       if (!response.ok) throw new Error("message unavailable");
       const payload = await response.json();
       if (typeof payload.text !== "string") throw new Error("bad message response");
-      state.text = payload.text;
-      const lines = state.text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n", MESSAGE_PREVIEW_LINES + 1);
-      state.hardOverflow = lines.length > MESSAGE_PREVIEW_LINES;
-      state.preview = lines.slice(0, MESSAGE_PREVIEW_LINES).join("\n");
+      state.text = payload.text.slice(detailStart).trimEnd();
     } catch (error) {
       if (error?.name !== "AbortError") state.failed = true;
     } finally {
@@ -2164,17 +2194,41 @@ SCRIPT = r"""
     }
   }
 
+  function updateMessageLinks(text, fallback) {
+    const bottom = text.getBoundingClientRect().bottom;
+    for (const link of text.querySelectorAll("a")) {
+      const clipped = link.getBoundingClientRect().top >= bottom;
+      link.tabIndex = clipped ? -1 : 0;
+      if (clipped) link.setAttribute("aria-hidden", "true");
+      else link.removeAttribute("aria-hidden");
+      if (clipped && document.activeElement === link) fallback?.focus({ preventScroll: true });
+    }
+  }
+
+  function exceedsMessagePreview(text, lines = MESSAGE_PREVIEW_LINES) {
+    if (!text) return false;
+    const maxHeight = parseFloat(getComputedStyle(text).lineHeight) * lines;
+    return text.scrollHeight > maxHeight + 1;
+  }
+
   function measureDirectedMessages() {
-    for (const message of document.querySelectorAll(".direct-message-expanded")) {
+    for (const message of document.querySelectorAll(".direct-message")) {
+      const lead = message.querySelector(".direct-message-summary");
+      const toggle = message.querySelector(".direct-message-toggle");
+      if (lead && toggle && toggle.hasAttribute("data-lead-overflow")) {
+        const hadFocus = document.activeElement === toggle;
+        toggle.hidden = !exceedsMessagePreview(lead, MESSAGE_LEAD_LINES);
+        if (toggle.hidden && hadFocus) lead.focus({ preventScroll: true });
+      }
       const body = message.querySelector(".direct-message-body");
       const more = message.querySelector(".direct-message-more");
-      if (!body || !more) continue;
-      const maxHeight = parseFloat(getComputedStyle(body).lineHeight) * MESSAGE_PREVIEW_LINES;
-      const hadFocus = document.activeElement === more;
-      more.hidden = !more.hasAttribute("data-hard-overflow") && body.scrollHeight <= maxHeight + 1;
-      if (more.hidden && hadFocus) {
-        message.previousElementSibling.querySelector(".direct-message-toggle")?.focus({ preventScroll: true });
+      if (more) {
+        more.hidden = !exceedsMessagePreview(lead) && !exceedsMessagePreview(body);
+        if (more.hidden && document.activeElement === more) toggle?.focus({ preventScroll: true });
       }
+      const fallback = more && !more.hidden ? more : toggle;
+      if (lead) updateMessageLinks(lead, fallback);
+      if (body) updateMessageLinks(body, fallback);
     }
   }
 
@@ -2189,10 +2243,19 @@ SCRIPT = r"""
   function renderDirectedMessage(event, focusPrefix, showReceipt = true) {
     const card = el("div", undefined, "direct-message");
     card.dataset.messageEventId = String(event.id);
-    const summary = event.privateSummary || event.publicSummary;
+    const key = "direct:" + focusPrefix + ":" + event.id;
+    const contentId = "direct-message-" + focusPrefix + "-" + event.id;
+    const presentation = event.privateMessage;
+    const detailStart = presentation?.detailStart === null ? null : presentation?.detailStart || 0;
+    const state = app.directedMessages.get(event.id);
+    const summary = (presentation ? presentation.lead : event.privateSummary) || event.publicSummary;
     const fallback = event.kind === "handoff" ? "定向交接" : "定向消息";
-    const summaryLabel = event.privateSummarySource === "excerpt" ? "原文摘录" : "摘要";
-    card.append(el("p", summary ? summaryLabel + "　" + summary : fallback, "direct-message-summary"));
+    const lead = directedText(summary || fallback, "direct-message-summary", key + ":lead");
+    lead.id = contentId + "-lead";
+    lead.tabIndex = -1;
+    lead.dataset.focusKey = key + ":lead";
+    if (!state?.full) lead.dataset.preview = state?.open ? "detail" : "lead";
+    card.append(lead);
 
     const tools = el("div", undefined, "direct-message-toolbar");
     if (showReceipt && event.kind === "handoff") {
@@ -2207,45 +2270,54 @@ SCRIPT = r"""
       return card;
     }
 
-    const key = "direct:" + focusPrefix + ":" + event.id;
-    const contentId = "direct-message-" + focusPrefix + "-" + event.id;
-    const state = app.directedMessages.get(event.id);
-    const label = state?.failed ? "重试读取正文" : state?.loading ? "正在读取…"
-      : state?.open ? "收起正文" : "展开正文";
+    const label = state?.failed ? "重试读取补充" : state?.loading ? "正在读取…"
+      : detailStart === null ? (state?.open ? "收起" : "展开")
+      : (state?.open ? "收起补充" : "查看补充");
     const toggle = el("button", label, "btn-subtle direct-message-toggle");
     toggle.type = "button";
     toggle.dataset.focusKey = key + ":toggle";
-    toggle.setAttribute("aria-controls", contentId);
+    toggle.setAttribute("aria-controls", lead.id + (detailStart === null ? "" : " " + contentId));
     toggle.setAttribute("aria-expanded", String(Boolean(state?.open)));
     if (state?.loading) toggle.setAttribute("aria-disabled", "true");
-    toggle.addEventListener("click", () => readDirectedMessage(event, focusPrefix));
+    if (detailStart === null) {
+      if (!summary) {
+        if (tools.childElementCount) card.append(tools);
+        return card;
+      }
+      toggle.setAttribute("data-lead-overflow", "");
+      toggle.hidden = !state?.open;
+    }
+    toggle.addEventListener("click", () => readDirectedMessage(event, detailStart));
     tools.append(toggle);
     card.append(tools);
+    if (detailStart === null && !state?.open) return card;
 
     const expanded = el("div", undefined, "direct-message-expanded");
     expanded.id = contentId;
     expanded.hidden = !state?.open;
     card.append(expanded);
     if (state?.loading || state?.failed) {
-      const notice = el("p", state.failed ? "正文暂时无法读取。" : "正在读取正文…", "panel-hint");
+      const notice = el("p", state.failed ? "补充暂时无法读取。" : "正在读取补充…", "panel-hint");
       notice.setAttribute("role", "status");
       expanded.append(notice);
     } else if (state?.open) {
-      const body = el("pre", state.full ? state.text : state.preview, "direct-message-body");
-      if (!state.full) body.setAttribute("data-preview", "");
-      expanded.append(body);
+      if (detailStart !== null) {
+        const body = directedText(state.text, "direct-message-body", key + ":body");
+        body.id = contentId + "-body";
+        if (!state.full) body.dataset.preview = "detail";
+        expanded.append(body);
+      }
       const more = el("button", state.full ? "只看前 10 行" : "显示全文", "btn-subtle direct-message-more");
       more.type = "button";
-      more.hidden = !state.hardOverflow;
-      if (state.hardOverflow) more.setAttribute("data-hard-overflow", "");
+      more.hidden = true;
       more.dataset.focusKey = key + ":more";
+      more.setAttribute("aria-controls", lead.id + (detailStart === null ? "" : " " + contentId + "-body"));
       more.setAttribute("aria-expanded", String(Boolean(state.full)));
       more.addEventListener("click", () => {
         state.full = !state.full;
         renderWorkspace();
       });
       expanded.append(more);
-      scheduleMessageMeasure();
     }
     return card;
   }
@@ -2852,6 +2924,11 @@ SCRIPT = r"""
 """ + OVERVIEW_SCRIPT + RELAY_SCRIPT + r"""
 
   window.addEventListener("resize", scheduleMessageMeasure);
+  if (typeof ResizeObserver === "function") {
+    const messageResizeObserver = new ResizeObserver(scheduleMessageMeasure);
+    messageResizeObserver.observe(stageNode);
+    messageResizeObserver.observe(inspectorNode);
+  }
   window.addEventListener("hashchange", () => {
     const nextOwner = new URLSearchParams(location.hash.slice(1)).get("owner") || "";
     if (ownerToken === nextOwner) return;

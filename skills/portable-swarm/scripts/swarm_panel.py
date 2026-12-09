@@ -2086,8 +2086,8 @@ SCRIPT = r"""
       textWrap.append(
         el("strong", "与本地任务板服务的连接暂时中断"),
         el("span", lastText
-          ? "正在重连。上次更新于 " + lastText + "。"
-          : "正在重连。")
+          ? "当前显示上次读取的内容（" + lastText + "）。正在重连；若服务已退出或更新，请在原聊天重新打开面板。"
+          : "正在重连。若持续连不上，请在原聊天重新打开面板。")
       );
       const retryBtn = el("button", "立即重试", "btn-subtle");
       retryBtn.type = "button";

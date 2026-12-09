@@ -3,7 +3,7 @@
 
 import argparse
 from base64 import b64encode
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 import hmac
 from http.client import HTTPConnection, HTTPException
@@ -18,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from threading import Lock
 import time
 from urllib.parse import parse_qsl
 
@@ -31,8 +32,12 @@ from swarm_panel import HTML, SCRIPT, STYLE
 
 BROADCAST = {"@all", "all"}
 COORDINATOR = "coordinator"
-VIEW_PROTOCOL_VERSION = 8
+VIEW_PROTOCOL_VERSION = 9
 VIEW_VERSION = f"{VIEW_PROTOCOL_VERSION}:{sha256(HTML).hexdigest()}"
+MANAGED_LIFECYCLE_VERSION = 1
+MANAGED_IDLE_SECONDS = 30 * 60
+MANAGED_POLL_SECONDS = 0.25
+MANAGED_START_SECONDS = 10
 CHAT_HOSTS = ("codex", "workbuddy", "dsh")
 OWNER_HEADER = "X-Swarm-Owner"
 OWNER_API = "/api/owner"
@@ -399,11 +404,13 @@ class ViewHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         if proof is not None:
             self.send_header("X-Swarm-View-Proof", proof)
-        self.end_headers()
         try:
+            self.end_headers()
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            return
+        if status == 200 and proof is None and isinstance(self.server, ManagedViewServer):
+            self.server.record_activity()
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
@@ -419,6 +426,8 @@ class ViewHandler(BaseHTTPRequestHandler):
             return
         try:
             self.check_database_identity()
+            if isinstance(self.server, ManagedViewServer) and not self.server.is_active():
+                raise ValueError("view expired")
             if authorized_probe:
                 proof = health_proof(self.server.instance, challenge.group(1))
                 self.reply(200, "text/plain; charset=utf-8", b"", proof=proof)
@@ -457,6 +466,32 @@ class ViewHandler(BaseHTTPRequestHandler):
             raise ValueError("board was replaced")
 
 
+class ManagedViewServer(ThreadingHTTPServer):
+    def serve_until_retired(self, path):
+        self.activity_lock = Lock()
+        self.record_activity()
+        self.timeout = MANAGED_POLL_SECONDS
+        while self.is_active():
+            try:
+                require_private_board_dir(self.database)
+                current = read_metadata(path)
+                if (not current or current["instance"] != self.instance
+                        or current.get("database") != self.database_key
+                        or database_key(self.database) != self.database_key):
+                    return
+            except (OSError, ValueError):
+                return
+            self.handle_request()
+
+    def record_activity(self):
+        with self.activity_lock:
+            self.last_activity = time.monotonic()
+
+    def is_active(self):
+        with self.activity_lock:
+            return time.monotonic() - self.last_activity < MANAGED_IDLE_SECONDS
+
+
 @contextmanager
 def open_private_file(path, flags=os.O_RDONLY):
     descriptor = os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
@@ -477,8 +512,24 @@ def read_token(path):
     return token.rstrip(b"\n").decode("ascii")
 
 
+def new_view_token(token_file, retired_tokens=()):
+    if token_file:
+        token = read_token(token_file)
+        if token in retired_tokens:
+            raise ValueError("--token-file must use a new token when the Codex root changes")
+        return token
+    while True:
+        token = secrets.token_urlsafe(24)
+        if token not in retired_tokens:
+            return token
+
+
 def metadata_path(database):
     return database.with_name(f".{database.name}.swarm-view.json")
+
+
+def lifetime_lock_path(database):
+    return database.with_name(f".{database.name}.swarm-view-lifecycle.lock")
 
 
 def database_key(database):
@@ -554,6 +605,30 @@ def require_private_board_dir(database):
         raise ValueError("--ensure requires a private board directory owned by the current user")
 
 
+def acquire_managed_lifetime(lock, timeout=MANAGED_START_SECONDS):
+    import fcntl
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise ValueError("the previous local swarm view did not retire") from None
+            time.sleep(.05)
+
+
+def changes_codex_scope(previous, codex_thread, chat_host):
+    old_root = previous.get("codex_thread")
+    old_host = previous.get("chat_host")
+    other_hosts = ("workbuddy", "dsh")
+    return (
+        old_host == "codex" and bool(old_root) and chat_host in other_hosts and codex_thread is None
+        or chat_host == "codex" and bool(codex_thread) and old_host in other_hosts and old_root is None
+    )
+
+
 def ensure_view(database, port, token_file, codex_thread, chat_host=None, *, owner=False):
     chat_host = chat_host or ("codex" if codex_thread else None)
     require_private_board_dir(database)
@@ -566,18 +641,28 @@ def ensure_view(database, port, token_file, codex_thread, chat_host=None, *, own
     with open_private_file(lock_path, os.O_RDWR | os.O_CREAT) as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         previous = read_metadata(path)
+        same_board = previous is not None and previous.get("database") == database_key(database)
+        rotate_tokens = same_board and previous.get("codex_thread") != codex_thread
         reuse_token = False
-        if previous and previous.get("database") == database_key(database) and view_is_live(previous):
-            if previous.get("codex_thread") != codex_thread:
+        if same_board and view_is_live(previous):
+            if previous.get("lifecycle_version") != MANAGED_LIFECYCLE_VERSION:
+                raise ValueError("stop this board's older managed local swarm view, then retry --ensure")
+            if rotate_tokens and not changes_codex_scope(previous, codex_thread, chat_host):
                 raise ValueError("the local view is already running with a different Codex root")
-            if (previous.get("view_version") == VIEW_VERSION and previous.get("chat_host") == chat_host
-                    and (not owner or previous.get("owner_token"))):
+            if (not rotate_tokens and previous.get("view_version") == VIEW_VERSION
+                    and previous.get("chat_host") == chat_host and (not owner or previous.get("owner_token"))):
                 return view_url(previous["port"], previous["token"], previous.get("owner_token") if owner else None)
-            # Older servers cannot authenticate a shutdown request. Replace their discovery
-            # record only once a new listener is ready, leaving their process and port alone.
-            reuse_token = True
-            if port == previous["port"]:
-                port = 0
+            reuse_token = not rotate_tokens
+        elif rotate_tokens:
+            # A failed probe can race either retirement or an unresponsive listener.
+            # Confirm that no managed view still owns the board before changing scope.
+            try:
+                with open_private_file(lifetime_lock_path(database), os.O_RDWR) as lifetime_lock:
+                    acquire_managed_lifetime(lifetime_lock, timeout=2 * MANAGED_POLL_SECONDS)
+            except FileNotFoundError:
+                pass
+        if (reuse_token or rotate_tokens) and port == previous["port"]:
+            port = 0
 
         command = [
             sys.executable, str(Path(__file__).resolve()), "--board", str(database),
@@ -585,9 +670,13 @@ def ensure_view(database, port, token_file, codex_thread, chat_host=None, *, own
         ]
         if reuse_token:
             command.append("--ensure-reuse-token")
-        elif token_file:
-            read_token(token_file)
-            command.extend(("--token-file", str(token_file.absolute())))
+        else:
+            if rotate_tokens:
+                command.append("--ensure-rotate-tokens")
+            if token_file:
+                retired_tokens = (previous["token"], previous.get("owner_token")) if rotate_tokens else ()
+                new_view_token(token_file, retired_tokens)
+                command.extend(("--token-file", str(token_file.absolute())))
         if codex_thread:
             command.extend(("--codex-thread", codex_thread))
         if chat_host:
@@ -597,7 +686,7 @@ def ensure_view(database, port, token_file, codex_thread, chat_host=None, *, own
             stderr=subprocess.DEVNULL, start_new_session=True, pass_fds=(lock.fileno(),),
         )
         try:
-            deadline = time.monotonic() + 10
+            deadline = time.monotonic() + MANAGED_START_SECONDS
             while time.monotonic() < deadline:
                 if process.poll() is not None:
                     raise ValueError("could not start the local swarm view")
@@ -610,10 +699,16 @@ def ensure_view(database, port, token_file, codex_thread, chat_host=None, *, own
         except BaseException:
             if process.poll() is None:
                 process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
             raise
 
 
-def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=False, *, chat_host=None, owner=False):
+def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=False, *,
+               chat_host=None, owner=False, rotate_tokens=False):
     chat_host = chat_host or ("codex" if codex_thread else None)
     if lock_fd is not None:
         require_private_board_dir(database)
@@ -622,20 +717,37 @@ def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=Fa
     if database_key(database) != key:
         raise ValueError("board was replaced during startup")
     owner_token = None
-    if reuse_token:
+    retired_tokens = ()
+    if reuse_token or rotate_tokens:
         previous = read_metadata(metadata_path(database))
         if not previous or previous.get("database") != key:
-            raise ValueError("could not preserve the previous view token")
+            raise ValueError("could not verify the previous local swarm view")
+    if reuse_token:
         token = previous["token"]
         owner_token = previous.get("owner_token")
     else:
-        token = read_token(token_file) if token_file else secrets.token_urlsafe(24)
+        if rotate_tokens:
+            retired_tokens = (previous["token"], previous.get("owner_token"))
+        token = new_view_token(token_file, retired_tokens)
     # A managed listener can serve both links without exposing its owner credential
     # in the shared link. Standalone listeners grant owner access only when requested.
     if owner or lock_fd is not None:
-        while owner_token is None or owner_token == token:
+        while owner_token is None or owner_token == token or owner_token in retired_tokens:
             owner_token = secrets.token_urlsafe(32)
-    with ThreadingHTTPServer(("127.0.0.1", port), ViewHandler) as server:
+    with ExitStack() as stack:
+        if lock_fd is not None:
+            ensure_lock = stack.enter_context(os.fdopen(lock_fd, "rb"))
+            # ExitStack closes the listener before releasing its lifecycle lock.
+            lifetime_lock = stack.enter_context(open_private_file(
+                lifetime_lock_path(database), os.O_RDWR | os.O_CREAT,
+            ))
+        server_type = ThreadingHTTPServer if lock_fd is None else ManagedViewServer
+        server = server_type(("127.0.0.1", port), ViewHandler)
+        if rotate_tokens and server.server_port == previous["port"]:
+            # If the previous view expired, the OS may have reassigned its port.
+            with server:
+                server = server_type(("127.0.0.1", 0), ViewHandler)
+        stack.enter_context(server)
         server.database = database
         server.host = "127.0.0.1" if server.server_port == 80 else f"127.0.0.1:{server.server_port}"
         server.token = token
@@ -646,15 +758,21 @@ def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=Fa
         server.database_key = key
         if lock_fd is None:
             print(view_url(server.server_port, token, owner_token), flush=True)
-        else:
-            with os.fdopen(lock_fd, "rb"):
-                server.instance = secrets.token_urlsafe(24)
-                write_metadata(metadata_path(database), {
-                    "port": server.server_port, "token": token, "owner_token": owner_token, "instance": server.instance,
-                    "database": server.database_key, "codex_thread": codex_thread, "chat_host": chat_host,
-                    "view_version": VIEW_VERSION,
-                })
-        server.serve_forever()
+            server.serve_forever()
+            return
+
+        server.instance = secrets.token_urlsafe(24)
+        path = metadata_path(database)
+        # Publish the handoff after binding. Start handling requests after the previous
+        # listener observes the handoff, closes, and releases its lock.
+        write_metadata(path, {
+            "port": server.server_port, "token": token, "owner_token": owner_token, "instance": server.instance,
+            "database": server.database_key, "codex_thread": codex_thread, "chat_host": chat_host,
+            "view_version": VIEW_VERSION, "lifecycle_version": MANAGED_LIFECYCLE_VERSION,
+        })
+        acquire_managed_lifetime(lifetime_lock)
+        ensure_lock.close()
+        server.serve_until_retired(path)
 
 
 def main():
@@ -668,6 +786,7 @@ def main():
     parser.add_argument("--chat-host", choices=CHAT_HOSTS, help="identify the original chat for decision replies")
     parser.add_argument("--ensure-lock-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--ensure-reuse-token", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--ensure-rotate-tokens", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
@@ -675,6 +794,8 @@ def main():
         parser.error("--ensure and the managed child options cannot be combined")
     if args.ensure_reuse_token and (args.ensure_lock_fd is None or args.token_file is not None):
         parser.error("managed token reuse requires the managed child lock and no token file")
+    if args.ensure_rotate_tokens and (args.ensure_lock_fd is None or args.ensure_reuse_token):
+        parser.error("managed token rotation requires the managed child lock and cannot reuse tokens")
     if args.codex_thread and args.chat_host not in (None, "codex"):
         parser.error("--codex-thread requires the Codex chat host")
     try:
@@ -684,7 +805,8 @@ def main():
             print(url, flush=True)
         else:
             serve_view(database, args.port, args.token_file, args.ensure_lock_fd, args.codex_thread,
-                       args.ensure_reuse_token, chat_host=args.chat_host, owner=args.owner)
+                       args.ensure_reuse_token, chat_host=args.chat_host, owner=args.owner,
+                       rotate_tokens=args.ensure_rotate_tokens)
     except KeyboardInterrupt:
         pass
     except (OSError, ValueError, sqlite3.Error) as error:

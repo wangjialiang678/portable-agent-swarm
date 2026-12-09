@@ -30,9 +30,9 @@ fi
 
 ## Session
 
-启用状态随当前根聊天延续。用 `init --host codex --chat "$CODEX_THREAD_ID"` 找回板，再按任务键开启或恢复轮次。每轮独立验收后调用 finish，在聊天报告复盘。协调者发布模式事件并记录任务板路径，给已派成员发宿主消息，在新成员简报中附上模式、任务板地址、相关事件和验收要求。关闭时发布 `swarm=off` 并通知成员。重新启用前，后续任务继续遵循该聊天适用的默认派单规则。
+启用状态随当前根聊天延续。用 `init --host codex --chat "$CODEX_THREAD_ID"` 找回板，再按任务键开启或恢复轮次。每轮独立验收后用 `finish "$board" --run ID --outcome completed --require-ack --findings-only` 保存内部记录。有经核实的协作问题时，在聊天简述证据、影响和改法。正常收尾只交付任务结果。协调者发布模式事件并记录任务板路径，给已派成员发宿主消息，在新成员简报中附上模式、任务板地址、相关事件和验收要求。关闭时发布 `swarm=off` 并通知成员。重新启用前，后续任务继续遵循该聊天适用的默认派单规则。
 
-可选的 [Stop 收尾提醒](stop-review.md) 可以在与当前宿主回合精确绑定的开放轮次结束时提示协调者。常规复盘由 finish 保存；提醒只作兜底。
+可选的 [Stop 收尾提醒](stop-review.md) 可以在与当前宿主回合精确绑定的开放轮次结束时提示协调者。提醒只针对未关闭的轮次。历史问题可用 `review "$board" --run ID --findings-only` 查看。排查时省略 `--findings-only` 可读完整诊断。
 
 ## Command compatibility
 

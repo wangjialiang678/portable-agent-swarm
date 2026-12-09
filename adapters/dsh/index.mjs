@@ -24,6 +24,7 @@ const enable = new RegExp(
 const disable = new RegExp(`^(?:请\\s*)?(?:关闭|停止|退出|停用)\\s*${modePattern}${delimiter}`, 'iu')
 const question = /^(?:怎么|如何|是什么|有什么|有没有|可以吗|能否|是否|介绍|用法|例子|的用法|[?？])/u
 const skipDelegation = /^(?:仅这次单人|仅本轮单人|这次单人|本轮单人)(?=$|[\s:：,，。])/u
+const outcomeLabels = { completed: '已完成', failed: '以失败结束', interrupted: '已中止' }
 
 function commandInput(input) {
   const text = input.trim()
@@ -183,7 +184,7 @@ function modelContext(state, isMember, note, singleTurn, taskKey, current) {
     : ''
   const instruction = isMember
     ? '你是成员。按简报的 run_id 和职责工作，用原生消息与任务板记录交接，按事件 ID 确认接手。'
-    : `按 portable-swarm Skill 先估算并行收益。真正的新任务用 start ${taskKey ? `及该任务键 ${taskKey}` : '及新的稳定任务键'} 单开一轮，恢复任务沿用原 run_id。给原生子代理传板、run_id 和职责。核实交付后用 finish --outcome completed --require-ack 保存复盘，仍有待领取交接则先补发。失败或中止分别用 failed 或 interrupted，保留欠项。纯状态或模式指令不建轮。`
+    : `按 portable-swarm Skill 先估算并行收益。真正的新任务用 start ${taskKey ? `及该任务键 ${taskKey}` : '及新的稳定任务键'} 单开一轮，恢复任务沿用原 run_id。给原生子代理传板、run_id 和职责。核实交付后用 finish --outcome completed --require-ack --findings-only 收尾，仍有待领取交接则先补发。失败或中止分别用 failed 或 interrupted，保留欠项。只在命令返回协作问题时于聊天报告事实、影响和改法。纯状态或模式指令不建轮。`
   return `蜂窝模式。从本会话的持久状态恢复 ${statusText(state)}。通用任务板脚本 ${boardScript}。${round} ${instruction}${notice}`
 }
 
@@ -223,15 +224,19 @@ export function apply(ctx, config = {}) {
   }
 
   async function roundCommand(state, { action, argument }) {
-    if (!state.board || state.legacy) return '本会话没有可复盘的任务轮次。'
     if (action === 'finish') {
       const outcome = argument ?? 'completed'
-      if (!['completed', 'failed', 'interrupted'].includes(outcome)) return helpText
+      if (!Object.hasOwn(outcomeLabels, outcome)) return helpText
+      if (!state.board || state.legacy) return '本会话没有已开始的任务轮次。'
       const guard = outcome === 'completed' ? ['--require-ack'] : []
-      return callBoard(['finish', state.board, '--outcome', outcome, ...guard])
+      const result = JSON.parse(await callBoard(['finish', state.board, '--outcome', outcome, ...guard]))
+      const findings = await callBoard(['review', state.board, '--run', String(result.run_id), '--findings-only'])
+      const status = `第 ${result.run_id} 轮${outcomeLabels[result.outcome]}。`
+      return findings ? `${status}\n\n${findings}` : status
     }
     if (argument && !/^[1-9]\d*$/u.test(argument)) return helpText
-    return callBoard(['review', state.board, ...(argument ? ['--run', argument] : [])])
+    if (!state.board || state.legacy) return ''
+    return callBoard(['review', state.board, '--findings-only', ...(argument ? ['--run', argument] : [])])
   }
 
   ctx.inject(['commands'], commandCtx => {
@@ -280,8 +285,9 @@ export function apply(ctx, config = {}) {
         return { ...decision, messages: [...decision.messages, message(helpText)] }
       }
       if (intent?.action === 'review' || intent?.action === 'finish') {
-        const recap = await roundCommand(state, intent)
-        return { ...decision, messages: [...decision.messages, message(`本次复盘命令已执行。向用户报告结果 ${recap}`)] }
+        const result = await roundCommand(state, intent)
+        const instruction = result ? `向用户简短转述以下结果。\n${result}` : '命令已执行。返回空文本。'
+        return { ...decision, messages: [...decision.messages, message(instruction)] }
       }
       const singleTurn = singleTasks.get(agent.session) === true
       if (!parentId && human && state.active && state.legacy && !singleTurn) {
@@ -324,7 +330,7 @@ export function apply(ctx, config = {}) {
       if (signal.aborted) return
       check.reminded = true
       const handoff = pending ? '先检查 pending 并通过宿主补发仍需处理的交接。' : ''
-      agent.steer(message(`蜂窝板 ${state.board} 的轮次 ${current.run_id} 仍开放。${handoff}核实交付和实际结果。正常完成用 finish --outcome completed --require-ack。失败或中止用 failed 或 interrupted 保留欠项。仍依赖外部输入时保留轮次并说明。`))
+      agent.steer(message(`蜂窝板 ${state.board} 的轮次 ${current.run_id} 仍开放。${handoff}核实交付和实际结果。正常完成用 finish --outcome completed --require-ack --findings-only。失败或中止用 failed 或 interrupted 保留欠项。只在命令有输出时报告可改进的协作问题。仍依赖外部输入时保留轮次并说明。`))
     } catch (error) {
       if (signal.aborted) return
       check.reminded = true

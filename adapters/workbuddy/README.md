@@ -14,7 +14,9 @@ WorkBuddy 桌面侧在「新建任务」的「选择分组」中选择该文件�
 
 WorkBuddy Code 的 `SessionStart` 和 `UserPromptSubmit` 项目 Hook 将宿主自己的根 `session_id` 注入主会话。协调者也可查询当前主会话 shell 中的 `CODEBUDDY_SESSION_ID`，该变量由本机 5.12.3 捆绑引擎注入。两处都无可用值时，为本聊天生成随机键并记录在对话上下文中。恢复时沿用已有标识，再用 `path` / `init --host workbuddy --chat CHAT` 绑定持久板。在同一工作区打开新聊天时使用新标识。[WorkBuddy Code Hook 事件和字段](https://www.codebuddy.cn/docs/cli/hooks)
 
-每项新任务先判断并行收益，再用 `start` 写入独立轮次。补充要求、恢复或重试沿用原 `run_id`。用 `/swarm status` 查看模式，用 `/swarm review [轮次编号]` 查复盘。正常交付前用 `finish --outcome completed --require-ack` 保存复盘，待领取的交接会阻止关闭轮次。也可在确认结果后用 `/swarm finish [completed|failed|interrupted]` 收尾。失败或中止会保留未确认交接。
+每项新任务先判断并行收益，再用 `start` 写入独立轮次。补充要求、恢复或重试沿用原 `run_id`。用 `/swarm status` 查看模式。正常交付前用 `finish --outcome completed --require-ack --findings-only` 保存内部诊断，待领取的交接会阻止关闭轮次。也可在确认结果后用 `/swarm finish [completed|failed|interrupted]` 收尾。失败或中止会保留未确认交接。
+
+正常收尾时聊天只交付任务结果。有经核实的协作问题时，看板按轮次展示，聊天简述证据、影响和改法。用 `/swarm review [轮次编号]` 或 `review "$board" --run ID --findings-only` 查看已记录的问题。需要排查时在 CLI 省略 `--findings-only` 可读完整诊断。
 
 主代理发布交接事件后保存 Agent ID，用 WorkBuddy 原生 `Agent` 的 `resume` 参数把事件送给同一成员。成员通过 `pending` 查待办并用 `ack --json` 确认，协调者在恢复、收口时补发。支持 `Stop` Hook 且带 `generation_id` 的会话，在相同请求的轮次仍开放时会收到一次收尾提示，有待领取交接时先复核交接。聊天已关闭或没有原生唤醒手段时，事件保留到恢复时补发。[WorkBuddy Code Hook 停止语义](https://www.codebuddy.cn/docs/cli/hooks)
 

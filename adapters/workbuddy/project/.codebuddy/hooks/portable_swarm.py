@@ -58,8 +58,9 @@ def handle(payload):
                    '按事件编号去重。无法送达时保留待办并说明。' if pending else '')
         print(
             f'蜂窝板 {board} 的轮次 {run_id} 仍开放。{handoff}'
-            '核对交付及实际结果。正常完成用 finish --outcome completed --require-ack；'
-            '失败或明确中止时用 failed 或 interrupted 保存结果和交接欠项。'
+            '核对交付及实际结果。用 finish --findings-only 收尾，'
+            '正常完成时加 --outcome completed --require-ack，'
+            '失败或明确中止时用 failed 或 interrupted。'
             '仍待用户决定或宿主依赖时保留该轮并告知状态。',
             file=sys.stderr,
         )

@@ -1,5 +1,6 @@
 """Pure-frontend HTML/CSS/JS assets for the read-only Portable Agent Swarm console."""
 
+from swarm_orca import STYLE as ORCA_STYLE
 from swarm_overview import SCRIPT as OVERVIEW_SCRIPT, STYLE as OVERVIEW_STYLE
 
 STYLE = """
@@ -76,7 +77,7 @@ button {
   cursor: pointer;
 }
 
-button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -395,33 +396,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   color: var(--accent);
 }
 
-.tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.3rem;
-  height: 1.2rem;
-  padding: 0 0.32rem;
-  border-radius: 999px;
-  background: var(--surface-tint);
-  color: var(--ink-secondary);
-  font-size: 0.73rem;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.view-tab[aria-selected="true"] .tab-badge {
-  background: #dbeafe;
-  color: var(--accent);
-}
-
-.tab-dot {
-  width: 0.44rem;
-  height: 0.44rem;
-  border-radius: 50%;
-  background: var(--complete);
-}
-
 .counts-bar {
   list-style: none;
   padding: 0;
@@ -457,13 +431,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   border-color: var(--accent);
   background: var(--accent-soft);
   box-shadow: 0 0 0 1px var(--accent);
-}
-
-.count-btn strong {
-  font-size: 0.98rem;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
 }
 
 /* Semantic Status & Outcome Pills */
@@ -783,12 +750,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   color: var(--complete);
 }
 
-.kind-badge.mode {
-  border-color: #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
-}
-
 .actor-link {
   border: 0;
   background: transparent;
@@ -874,10 +835,9 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 
 .members-table th.col-name { width: 22%; }
 .members-table th.col-state { width: 11%; }
-.members-table th.col-work { width: 31%; }
-.members-table th.col-dep { width: 18%; }
-.members-table th.col-io { width: 9%; }
-.members-table th.col-time { width: 9%; }
+.members-table th.col-work { width: 35%; }
+.members-table th.col-dep { width: 21%; }
+.members-table th.col-time { width: 11%; }
 
 .members-table tbody tr {
   border-top: 1px solid #ebf0f6;
@@ -948,14 +908,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   overflow: hidden;
 }
 
-.io-summary {
-  font-size: 0.78rem;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-}
-
 .time-text {
   font-size: 0.78rem;
   font-family: var(--font-mono);
@@ -997,33 +949,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
 
 .graph-edge.is-dim .graph-edge-path {
   opacity: 0.28;
-}
-
-.graph-edge-pill {
-  fill: #ffffff;
-  stroke: #cbd5e1;
-  stroke-width: 1;
-}
-
-.graph-edge.is-related .graph-edge-pill {
-  fill: #eff6ff;
-  stroke: #93c5fd;
-}
-
-.graph-edge.is-dim .graph-edge-pill,
-.graph-edge.is-dim .graph-edge-label {
-  opacity: 0.35;
-}
-
-.graph-edge-label {
-  fill: #334155;
-  font-size: 11px;
-  font-family: var(--font-sans);
-  font-weight: 600;
-}
-
-.graph-edge.is-related .graph-edge-label {
-  fill: #1d4ed8;
 }
 
 .graph-arrow-default {
@@ -1084,10 +1009,10 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   font-family: var(--font-sans);
 }
 
-.graph-node-io {
-  fill: #475569;
-  font-size: 10.5px;
-  font-family: var(--font-mono);
+.graph-node-task {
+  fill: var(--ink-secondary);
+  font-size: 11px;
+  font-family: var(--font-sans);
 }
 
 .graph-note {
@@ -1142,220 +1067,44 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   color: var(--ink-muted);
 }
 
-/* Review View */
-.runs-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+/* Collaboration improvements */
+.improvement-list {
+  list-style: none;
+  padding: 0;
 }
 
-.run-chip-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.42rem;
-  padding: 0.38rem 0.72rem;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink-secondary);
-  font-size: 0.82rem;
-  max-width: 100%;
-}
-
-.run-chip-btn:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-subtle);
-}
-
-.run-chip-btn[aria-current="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.run-chip-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 14rem;
-}
-
-.review-summary-text {
-  font-size: 0.92rem;
-  color: var(--ink-secondary);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  margin-bottom: 0.85rem;
-}
-
-.metrics-grid {
+.improvement-item {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
   gap: 0.65rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
-.metric-card {
-  display: grid;
-  gap: 0.22rem;
-  padding: 0.75rem 0.85rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  min-width: 0;
+.improvement-item:first-child { padding-top: 0; }
+.improvement-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
-.metric-label {
-  font-size: 0.77rem;
-  color: var(--ink-muted);
-  font-weight: 500;
-}
-
-.metric-value {
-  font-size: 1.12rem;
-  font-weight: 700;
+.improvement-item h3 {
   color: var(--ink);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  font-size: 0.95rem;
 }
 
-.metric-sub {
-  font-size: 0.75rem;
-  color: var(--ink-muted);
-  overflow-wrap: anywhere;
-}
-
-.review-two-col {
+.improvement-detail {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.suggestion-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.suggestion-item {
-  display: grid;
-  grid-template-columns: 1.65rem minmax(0, 1fr);
-  gap: 0.6rem;
-  align-items: start;
-  padding: 0.7rem 0.82rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  overflow-wrap: anywhere;
-}
-
-.suggestion-index {
-  width: 1.55rem;
-  height: 1.55rem;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  color: var(--accent);
-  display: grid;
-  place-items: center;
-  font-size: 0.76rem;
-  font-weight: 700;
-  font-family: var(--font-mono);
-}
-
-.suggestion-content {
-  display: grid;
-  gap: 0.22rem;
-  min-width: 0;
-}
-
-.suggestion-title {
-  font-weight: 600;
-  color: var(--ink);
-  font-size: 0.88rem;
-}
-
-.suggestion-detail {
-  font-size: 0.84rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
   color: var(--ink-secondary);
-  line-height: 1.5;
+}
+
+.improvement-detail dt {
+  font-weight: 600;
+}
+
+.improvement-detail dd {
   white-space: pre-wrap;
-}
-
-.omission-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.omission-item {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.68rem 0.82rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--waiting-bd);
-  background: var(--waiting-bg);
-}
-
-.omission-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-
-.omission-title {
-  font-weight: 600;
-  font-size: 0.86rem;
-  color: #92400e;
-}
-
-.omission-evidence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.mini-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.84rem;
-}
-
-.mini-table th, .mini-table td {
-  padding: 0.5rem 0.65rem;
-  border-top: 1px solid #ebf0f6;
-  text-align: left;
-}
-
-.mini-table thead th {
-  border-top: 0;
-  background: var(--surface-subtle);
-  color: var(--ink-muted);
-  font-size: 0.76rem;
-  font-weight: 600;
-}
-
-.extra-dl {
-  display: grid;
-  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
-  gap: 0.45rem 0.9rem;
-  font-size: 0.84rem;
-}
-
-.extra-dl dt {
-  color: var(--ink-muted);
-  font-weight: 600;
-}
-
-.extra-dl dd {
-  color: var(--ink-secondary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 /* Inspector Drawer */
@@ -1436,6 +1185,16 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   font-weight: 700;
   color: var(--ink-muted);
   letter-spacing: 0.02em;
+}
+
+.inspector-diagnostics summary {
+  color: var(--ink-secondary);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.inspector-diagnostics .detail-dl {
+  margin-top: 0.45rem;
 }
 
 .detail-dl {
@@ -1522,8 +1281,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
     position: static;
     max-height: none;
   }
-  .graph-lists,
-  .review-two-col {
+  .graph-lists {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1550,7 +1308,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
       "name state"
       "work work"
       "dep dep"
-      "io time";
+      ". time";
     gap: 0.35rem 0.6rem;
     padding: 0.78rem 0.85rem;
   }
@@ -1563,7 +1321,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   .members-table td.cell-dep { grid-area: dep; font-size: 0.81rem; color: var(--ink-secondary); }
   .members-table td.cell-dep.is-empty { display: none; }
   .members-table td.cell-dep:not(.is-empty)::before { content: "依赖："; color: var(--ink-muted); font-weight: 600; }
-  .members-table td.cell-io { grid-area: io; }
   .members-table td.cell-time { grid-area: time; justify-self: end; }
 }
 
@@ -1611,7 +1368,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   }
   .view-tabs {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-columns: minmax(max-content, 1fr);
     width: 100%;
   }
   .view-tab {
@@ -1644,9 +1401,6 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   .count-btn .status::before {
     display: none;
   }
-  .count-btn strong {
-    font-size: 0.9rem;
-  }
   .panel-head {
     padding: 0.72rem 0.82rem;
   }
@@ -1659,22 +1413,8 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
   .graph-svg.is-wide {
     min-width: 34rem;
   }
-  .metrics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-  .mini-table {
-    font-size: 0.78rem;
-  }
-  .mini-table th, .mini-table td {
-    padding: 0.44rem 0.42rem;
-  }
-  .extra-dl {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
-  }
 }
-""" + OVERVIEW_STYLE
+""" + OVERVIEW_STYLE + ORCA_STYLE
 
 
 SCRIPT = r"""
@@ -1704,7 +1444,6 @@ SCRIPT = r"""
     unknown: "unknown", "未知": "unknown",
   };
   const KIND_LABELS = {
-    mode: "模式",
     member: "成员状态",
     ready: "交付",
     task: "任务",
@@ -1713,7 +1452,6 @@ SCRIPT = r"""
     check: "验收",
     handoff: "交接",
     ack: "确认",
-    review: "复盘",
   };
   const OUTCOME_LABELS = {
     completed: { text: "已完成", cls: "completed" },
@@ -1724,43 +1462,6 @@ SCRIPT = r"""
     running: { text: "进行中", cls: "running" },
     active: { text: "进行中", cls: "running" },
   };
-  const OMISSION_LABELS = {
-    invalid_round_timing: "轮次起止时间不完整或异常",
-    missing_member_updates: "本轮缺少成员状态上报",
-    invalid_member_events: "存在格式异常的成员状态事件",
-    missing_member_timestamps: "部分成员状态事件缺少时间戳",
-    incomplete_member_intervals: "部分等待或阻塞时长区间未闭合",
-    unclosed_member_states: "结轮时仍有成员未标记完成",
-    unclosed_tasks: "结轮时仍有未收口任务",
-    unacknowledged_handoffs: "存在尚未确认接手的定向交接",
-    handoffs_without_recipient: "存在未指定接手人的交接事件",
-    incomplete_handoff_timing: "部分交接缺少可计算的确认耗时",
-  };
-  const METRIC_LABELS = {
-    wall_clock_ms: "轮次总耗时",
-    duration_ms: "总耗时",
-    elapsed_ms: "已耗时",
-    recorded: "登记成员",
-    member_count: "成员总数",
-    peak_active: "同时活跃峰值",
-    peak_parallel: "并行峰值",
-    waiting_ms: "累计等待时长",
-    blocked_ms: "累计阻塞时长",
-    blocked_wall_clock_ms: "阻塞覆盖时长",
-    blocked_wall_clock_fraction: "阻塞时间占比",
-    sent: "发出交接",
-    acknowledged: "已确认交接",
-    unacknowledged: "未确认交接",
-    median_ack_ms: "交接确认中位耗时",
-    handoff_count: "交接次数",
-    handoffs: "定向交接",
-    event_count: "总事件数",
-    timed_event_count: "带时间戳事件",
-    member_update_count: "状态上报次数",
-    rework_count: "返工次数",
-    omission_count: "记录缺口数",
-  };
-
   const timeFormat = new Intl.DateTimeFormat("zh-CN", {
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   });
@@ -1775,6 +1476,7 @@ SCRIPT = r"""
   const app = {
     pinnedRunId: initialRunParam || null,
     activeView: "overview",
+    restoreImprovements: false,
     selectedMember: null,
     selectedMemberLabel: null,
     memberTriggerKey: null,
@@ -1803,10 +1505,8 @@ SCRIPT = r"""
   const stageNode = document.getElementById("stage");
   const inspectorNode = document.getElementById("inspector");
 
-  const countValueNodes = new Map();
   const countBtnNodes = new Map();
   const tabNodes = new Map();
-  const tabBadgeNodes = new Map();
 
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -1890,28 +1590,6 @@ SCRIPT = r"""
     return dateTimeFormat.format(date);
   }
 
-  function formatDurationMs(ms) {
-    if (ms === null || ms === undefined || typeof ms !== "number" || !Number.isFinite(ms)) {
-      return "未测得";
-    }
-    if (ms < 0) return "—";
-    if (ms === 0) return "0 秒";
-    if (ms < 1000) return Math.round(ms) + " 毫秒";
-    const totalSec = ms / 1000;
-    if (totalSec < 60) {
-      const fixed = totalSec >= 10 ? totalSec.toFixed(1) : totalSec.toFixed(2);
-      return fixed.replace(/\.0+$/, "") + " 秒";
-    }
-    const mins = Math.floor(totalSec / 60);
-    const remSec = Math.round(totalSec % 60);
-    if (mins < 60) {
-      return remSec ? mins + " 分 " + remSec + " 秒" : mins + " 分";
-    }
-    const hours = Math.floor(mins / 60);
-    const remMin = mins % 60;
-    return remMin ? hours + " 小时 " + remMin + " 分" : hours + " 小时";
-  }
-
   function timeNode(value, id) {
     if (!value) return el("span", id ? "#" + id : "—", "time-text");
     const date = new Date(value);
@@ -1965,7 +1643,7 @@ SCRIPT = r"""
   }
 
   function publicBroadcastText(event) {
-    if (!event || event.kind === "member") return null;
+    if (!event || ["member", "mode", "review"].includes(event.kind)) return null;
     if (!isBroadcast(event.to)) return null;
     return typeof event.text === "string" && event.text.length ? event.text : null;
   }
@@ -1994,7 +1672,6 @@ SCRIPT = r"""
     const rawEvents = Array.isArray(src.events) ? src.events : [];
     const rawRuns = Array.isArray(src.runs) ? src.runs : [];
     const runId = src.run_id !== undefined && src.run_id !== null ? String(src.run_id) : null;
-    const review = src.review && typeof src.review === "object" ? src.review : null;
 
     const runs = rawRuns
       .filter(r => r && typeof r === "object" && r.run_id !== undefined && r.run_id !== null)
@@ -2003,11 +1680,19 @@ SCRIPT = r"""
         title: displayText(r.title) || "",
         outcome: r.outcome ?? null,
         started_at_ms: typeof r.started_at_ms === "number" ? r.started_at_ms : null,
-        finished_at_ms: typeof r.finished_at_ms === "number" ? r.finished_at_ms : null,
+        finished_at_ms: Number.isFinite(r.finished_at_ms) ? r.finished_at_ms : null,
       }));
     const currentRun = runs.find(r => r.run_id === runId) || null;
     const historical = Boolean(currentRun && currentRun !== runs[0]);
     const recordingOnly = historical || Boolean(currentRun && runOutcomeMeta(currentRun).cls !== "running");
+    const findings = currentRun && currentRun.finished_at_ms !== null && Array.isArray(src.findings)
+      ? src.findings.map(item => ({
+        title: displayText(item?.title),
+        evidence: displayText(item?.evidence),
+        impact: displayText(item?.impact),
+        action: displayText(item?.action),
+      })).filter(item => item.title && item.evidence && item.impact && item.action)
+      : [];
 
     const canonicalByFold = new Map();
     const membersMap = new Map();
@@ -2036,8 +1721,6 @@ SCRIPT = r"""
           model: null,
           reasoningEffort: null,
           source: null,
-          outCount: 0,
-          inCount: 0,
         };
         membersMap.set(canonical, entry);
       }
@@ -2045,10 +1728,10 @@ SCRIPT = r"""
       return entry;
     }
 
-    function eventActor(value, modeEvent) {
+    function eventActor(value) {
       const name = normalizeActor(value);
       if (!name) return null;
-      return canonicalByFold.get(name.toLowerCase()) || (!modeEvent ? registerMember(name).name : null);
+      return canonicalByFold.get(name.toLowerCase()) || registerMember(name).name;
     }
 
     for (const item of rawMembers) {
@@ -2088,12 +1771,12 @@ SCRIPT = r"""
     for (const item of rawEvents) {
       if (!item || typeof item !== "object") continue;
       const kind = displayText(item.kind) || "event";
-      const modeEvent = kind === "mode";
+      if (kind === "mode" || kind === "review") continue;
       const broadcast = isBroadcast(item.to);
-      const senderCanonical = eventActor(item.sender, modeEvent);
-      const toCanonical = eventActor(item.to, modeEvent);
-      const memberActor = broadcast && kind === "member" ? eventActor(item.member, false) : null;
-      const directed = Boolean(!modeEvent && !broadcast && senderCanonical && toCanonical);
+      const senderCanonical = eventActor(item.sender);
+      const toCanonical = eventActor(item.to);
+      const memberActor = broadcast && kind === "member" ? eventActor(item.member) : null;
+      const directed = Boolean(!broadcast && senderCanonical && toCanonical);
       const normalized = {
         id: item.id,
         sender: typeof item.sender === "string" ? item.sender : "",
@@ -2124,18 +1807,12 @@ SCRIPT = r"""
             count: 0,
             kinds: new Map(),
             lastEvent: null,
-            events: [],
           };
           edgeMap.set(key, edge);
         }
         edge.count += 1;
         edge.kinds.set(normalized.kind, (edge.kinds.get(normalized.kind) || 0) + 1);
         edge.lastEvent = normalized;
-        edge.events.push(normalized);
-        const fromMember = membersMap.get(senderCanonical);
-        const toMember = membersMap.get(toCanonical);
-        if (fromMember) fromMember.outCount += 1;
-        if (toMember) toMember.inCount += 1;
       }
     }
 
@@ -2151,18 +1828,7 @@ SCRIPT = r"""
       return (b.lastEvent?.id || 0) - (a.lastEvent?.id || 0);
     });
 
-    return { members, membersMap, events, edges, runs, runId, review, currentRun, historical, recordingOnly };
-  }
-
-  function hasReviewContent(review) {
-    if (!review || typeof review !== "object") return false;
-    return Object.keys(review).some(key => {
-      const val = review[key];
-      if (val === null || val === undefined || val === "") return false;
-      if (Array.isArray(val)) return val.length > 0;
-      if (typeof val === "object") return Object.keys(val).length > 0;
-      return true;
-    });
+    return { members, membersMap, events, edges, runs, runId, findings, currentRun, historical, recordingOnly };
   }
 
   function memberLastTime(member) {
@@ -2182,8 +1848,7 @@ SCRIPT = r"""
       btn.setAttribute("aria-pressed", "false");
       btn.title = "点击按「" + STATE_LABELS[state] + "」筛选成员";
       const label = el("span", STATE_LABELS[state], "status " + state);
-      const val = el("strong", "0");
-      btn.append(label, val);
+      btn.append(label);
       btn.addEventListener("click", () => {
         app.statusFilter = app.statusFilter === state ? null : state;
         syncCountFilterButtons();
@@ -2191,16 +1856,15 @@ SCRIPT = r"""
       });
       li.append(btn);
       countsNode.append(li);
-      countValueNodes.set(state, val);
       countBtnNodes.set(state, btn);
     }
 
     const tabs = [
       { id: "overview", label: "概览" },
-      { id: "members", label: "成员", badge: true },
+      { id: "members", label: "成员" },
       { id: "messages", label: "消息" },
-      { id: "graph", label: "协作图", badge: true },
-      { id: "review", label: "复盘", dot: true },
+      { id: "graph", label: "协作图" },
+      { id: "improvements", label: "协作改进" },
     ];
     for (const tab of tabs) {
       const btn = el("button", tab.label, "view-tab");
@@ -2211,22 +1875,10 @@ SCRIPT = r"""
       btn.dataset.view = tab.id;
       btn.setAttribute("aria-selected", String(tab.id === app.activeView));
       btn.tabIndex = tab.id === app.activeView ? 0 : -1;
-      if (tab.badge) {
-        const badge = el("span", "0", "tab-badge");
-        badge.setAttribute("aria-hidden", "true");
-        btn.append(badge);
-        tabBadgeNodes.set(tab.id, badge);
-      }
-      if (tab.dot) {
-        const dot = el("span", undefined, "tab-dot");
-        dot.hidden = true;
-        dot.setAttribute("aria-label", "有复盘记录");
-        btn.append(dot);
-        tabBadgeNodes.set(tab.id, dot);
-      }
+      btn.hidden = tab.id === "improvements";
       btn.addEventListener("click", () => switchView(tab.id));
       btn.addEventListener("keydown", event => {
-        const ids = tabs.map(t => t.id);
+        const ids = [...tabNodes.keys()].filter(id => !tabNodes.get(id).hidden);
         const idx = ids.indexOf(tab.id);
         let next = -1;
         if (event.key === "ArrowRight") next = (idx + 1) % ids.length;
@@ -2267,17 +1919,34 @@ SCRIPT = r"""
   }
 
   function switchView(viewId) {
-    if (!tabNodes.has(viewId)) return;
+    const tab = tabNodes.get(viewId);
+    if (!tab || tab.hidden) return;
+    app.restoreImprovements = false;
     if (app.activeView === viewId) return;
     app.activeView = viewId;
+    updateViewTabs();
+    updateStatusFilters();
+    updateRunMeta();
+    renderStage();
+  }
+
+  function updateViewTabs() {
+    const improvements = tabNodes.get("improvements");
+    const data = displayedSnapshot();
+    const available = Boolean(data?.findings.length);
+    const loseView = !available && app.activeView === "improvements";
+    const focus = document.activeElement;
+    const restoreFocus = loseView && (focus === improvements || stageNode.contains(focus));
+    improvements.hidden = !available;
+    if (loseView) app.activeView = "overview";
+    if (app.restoreImprovements && available) app.activeView = "improvements";
+    if (data || app.errorKind) app.restoreImprovements = false;
     for (const [id, btn] of tabNodes) {
-      const selected = id === viewId;
+      const selected = id === app.activeView;
       btn.setAttribute("aria-selected", String(selected));
       btn.tabIndex = selected ? 0 : -1;
     }
-    updateSummaryCounters();
-    updateRunMeta();
-    renderStage();
+    if (restoreFocus) tabNodes.get("overview").focus({ preventScroll: true });
   }
 
   function displayedSnapshot() {
@@ -2289,6 +1958,8 @@ SCRIPT = r"""
       ? String(runId).trim()
       : null;
     if (app.pinnedRunId === normalized && app.errorKind !== "unknown_run") return;
+    // Restore the selected view if the new round also has improvements to show.
+    if (app.activeView === "improvements") app.restoreImprovements = true;
     app.pinnedRunId = normalized;
     app.previousPayload = "";
     app.errorKind = null;
@@ -2364,11 +2035,20 @@ SCRIPT = r"""
     liveOpt.value = "";
     frag.append(liveOpt);
 
+    const seenTitles = new Set();
+    const duplicateTitles = new Set();
+    for (const run of runs) {
+      if (seenTitles.has(run.title)) duplicateTitles.add(run.title);
+      seenTitles.add(run.title);
+    }
+
     let pinnedSeen = app.pinnedRunId === null;
     for (const run of runs) {
       if (run.run_id === app.pinnedRunId) pinnedSeen = true;
       const meta = runOutcomeMeta(run, run !== runs[0]);
-      const label = "#" + run.run_id + " · " + (run.title || "未命名轮次") + "（" + meta.text + "）";
+      const title = run.title || "轮次 " + run.run_id;
+      const suffix = run.title && duplicateTitles.has(run.title) ? " #" + run.run_id : "";
+      const label = title + suffix + "（" + meta.text + "）";
       const opt = el("option", label);
       opt.value = run.run_id;
       frag.append(opt);
@@ -2394,12 +2074,10 @@ SCRIPT = r"""
     }
     const activeRun = data.currentRun;
     if (activeRun) {
-      frag.append(el("span", "轮次 #" + activeRun.run_id, "meta-chip mono"));
-      if (activeRun.title) {
-        const titleSpan = el("span", activeRun.title, "run-title-text");
-        titleSpan.title = activeRun.title;
-        frag.append(titleSpan);
-      }
+      const title = activeRun.title || "轮次 " + activeRun.run_id;
+      const titleSpan = el("span", title, "run-title-text");
+      titleSpan.title = title;
+      frag.append(titleSpan);
       const om = runOutcomeMeta(activeRun, data.historical);
       frag.append(el("span", om.text, "outcome-pill " + om.cls));
     } else if (data.runId) {
@@ -2413,32 +2091,28 @@ SCRIPT = r"""
   function updateChromeStatus() {
     const data = displayedSnapshot();
     const lastText = data && app.lastSuccessAt ? formatClock(app.lastSuccessAt) : null;
+    let connectionLabel;
     if (app.offline) {
       connectionNode.setAttribute("data-error", "");
       connectionNode.removeAttribute("data-mode");
-      connectionNode.textContent = lastText
+      connectionLabel = lastText
         ? "连接中断，正在重试 · 上次更新 " + lastText
         : "连接中断，正在重试 · 尚未收到数据";
     } else if (app.errorKind === "unknown_run") {
       connectionNode.setAttribute("data-error", "");
       connectionNode.removeAttribute("data-mode");
-      connectionNode.textContent = lastText
-        ? "未找到指定轮次 · 上次更新 " + lastText
-        : "未找到指定轮次";
+      connectionLabel = "未找到指定轮次";
     } else {
       connectionNode.removeAttribute("data-error");
       if (app.pinnedRunId !== null) {
         connectionNode.setAttribute("data-mode", "pinned");
-        connectionNode.textContent = lastText
-          ? (data.historical ? "历史轮次" : "已固定轮次") + " · " + lastText
-          : "正在读取所选轮次…";
+        connectionLabel = data ? (data.historical ? "历史轮次" : "所选轮次") : "正在读取所选轮次…";
       } else {
         connectionNode.removeAttribute("data-mode");
-        connectionNode.textContent = lastText
-          ? (data.recordingOnly ? "轮次记录" : "已同步") + " · " + lastText
-          : "读取任务板…";
+        connectionLabel = data ? (data.recordingOnly ? "轮次记录" : "实时更新") : "读取任务板…";
       }
     }
+    if (connectionNode.textContent !== connectionLabel) connectionNode.textContent = connectionLabel;
 
     // Banner handling (offline / unknown run / pinned historical run)
     if (app.offline) {
@@ -2448,8 +2122,8 @@ SCRIPT = r"""
       textWrap.append(
         el("strong", "与本地任务板服务的连接暂时中断"),
         el("span", lastText
-          ? "当前保留上次成功快照（上次更新 " + lastText + "），每 2 秒自动重连。"
-          : "尚未获取快照，每 2 秒自动重连。")
+          ? "正在重连。上次更新于 " + lastText + "。"
+          : "正在重连。")
       );
       const retryBtn = el("button", "立即重试", "btn-subtle");
       retryBtn.type = "button";
@@ -2473,30 +2147,14 @@ SCRIPT = r"""
     }
   }
 
-  function updateSummaryCounters() {
+  function updateStatusFilters() {
     const data = displayedSnapshot();
-    const members = data ? data.members : [];
     countsNode.hidden = app.activeView !== "members" || !data;
-    for (const state of STATE_ORDER) {
-      const count = members.filter(m => m.state === state && m.stateSource !== "run").length;
-      countValueNodes.get(state).textContent = String(count);
-      const button = countBtnNodes.get(state);
+    for (const [state, button] of countBtnNodes) {
       const label = stateFilterLabel(state);
       button.firstElementChild.textContent = label;
       button.title = "筛选状态为「" + label + "」的成员";
     }
-    const membersBadge = tabBadgeNodes.get("members");
-    if (membersBadge) {
-      membersBadge.hidden = app.activeView === "overview" || !data;
-      membersBadge.textContent = String(members.length);
-    }
-    const graphBadge = tabBadgeNodes.get("graph");
-    if (graphBadge) {
-      graphBadge.hidden = app.activeView === "overview" || !data;
-      graphBadge.textContent = String(data ? data.edges.length : 0);
-    }
-    const reviewDot = tabBadgeNodes.get("review");
-    if (reviewDot) reviewDot.hidden = !hasReviewContent(data?.review);
   }
 
   function createActorButton(name, focusPrefix) {
@@ -2517,7 +2175,7 @@ SCRIPT = r"""
     const meta = el("div", undefined, "event-meta");
     const route = el("div", undefined, "event-route");
 
-    const badgeCls = ["handoff", "ready", "check", "mode"].includes(event.kind)
+    const badgeCls = ["handoff", "ready", "check"].includes(event.kind)
       ? "kind-badge " + event.kind
       : "kind-badge";
     route.append(el("span", kindLabel(event.kind), badgeCls));
@@ -2540,7 +2198,7 @@ SCRIPT = r"""
 
     const stamp = el("div", undefined, "event-stamp");
     if (event.time) stamp.append(timeNode(event.time, event.id));
-    if (event.id !== undefined && event.id !== null) stamp.append(el("span", "#" + event.id));
+    else if (event.id !== undefined && event.id !== null) stamp.append(timeNode(null, event.id));
     meta.append(route, stamp);
     li.append(meta);
 
@@ -2576,10 +2234,8 @@ SCRIPT = r"""
     const evPanel = el("section", undefined, "panel");
     evPanel.setAttribute("aria-labelledby", "messages-heading");
     const eHead = el("div", undefined, "panel-head");
-    const eTitleWrap = el("div", undefined, "panel-head-title");
     const eTitle = el("h2", "消息与状态记录");
     eTitle.id = "messages-heading";
-    eTitleWrap.append(eTitle, el("span", "共 " + data.events.length + " 条记录", "panel-hint"));
 
     const filterGroup = el("div", undefined, "filter-pills");
     filterGroup.setAttribute("role", "group");
@@ -2601,7 +2257,7 @@ SCRIPT = r"""
       });
       filterGroup.append(btn);
     }
-    eHead.append(eTitleWrap, filterGroup);
+    eHead.append(eTitle, filterGroup);
     evPanel.append(eHead);
 
     const visibleEvents = data.events.slice().reverse().filter(ev => {
@@ -2633,15 +2289,10 @@ SCRIPT = r"""
     panel.setAttribute("aria-labelledby", "members-heading");
 
     const head = el("div", undefined, "panel-head");
-    const titleWrap = el("div", undefined, "panel-head-title");
-    const heading = el("h2", "成员明细表");
+    const heading = el("h2", "成员与任务");
     heading.id = "members-heading";
     const list = filteredMembers();
-    const hint = app.statusFilter
-      ? "筛选「" + stateFilterLabel(app.statusFilter) + "」：" + list.length + " / " + data.members.length + " 位"
-      : "共 " + data.members.length + " 位 · 点击任意行在右侧查看详情与该成员时间线";
-    titleWrap.append(heading, el("span", hint, "panel-hint"));
-    head.append(titleWrap);
+    head.append(heading);
     if (app.statusFilter) {
       const clearBtn = el("button", "显示全部状态", "btn-subtle");
       clearBtn.type = "button";
@@ -2657,10 +2308,7 @@ SCRIPT = r"""
 
     if (!list.length) {
       const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", data.members.length ? "当前筛选状态下暂无成员" : "暂无成员"),
-        el("span", "成员登记或 Codex 子线程启动后会自动补全角色、任务、模型与更新时间。")
-      );
+      empty.append(el("strong", data.members.length ? "当前筛选状态下暂无成员" : "暂无成员"));
       panel.append(empty);
       return panel;
     }
@@ -2676,7 +2324,6 @@ SCRIPT = r"""
       ["状态", "col-state"],
       ["任务 / 最近公开消息", "col-work"],
       ["依赖 / 下一步", "col-dep"],
-      ["定向往来", "col-io"],
       ["最近更新", "col-time"],
     ];
     for (const [label, cls] of cols) {
@@ -2717,7 +2364,7 @@ SCRIPT = r"""
 
       // Work + public message cell
       const workTd = el("td", undefined, "cell-work");
-      workTd.append(el("p", member.task || (member.source === "codex" ? "任务说明待上报" : "—"), "work-primary"));
+      workTd.append(el("p", member.task || "—", "work-primary"));
       const recent = publicMemberMessage(member);
       if (recent) {
         workTd.append(el("p", "公开：" + recent.text, "work-public-msg"));
@@ -2727,19 +2374,12 @@ SCRIPT = r"""
       const depTd = el("td", undefined, member.dependency ? "cell-dep" : "cell-dep is-empty");
       depTd.append(el("span", dependencyLabel(member.dependency) || "—"));
 
-      // Directed I/O cell
-      const ioTd = el("td", undefined, "cell-io");
-      const ioText = (member.outCount || member.inCount)
-        ? "发" + member.outCount + " / 收" + member.inCount
-        : "—";
-      ioTd.append(el("span", ioText, "io-summary"));
-
       // Time cell
       const timeTd = el("td", undefined, "cell-time");
       const last = memberLastTime(member);
       timeTd.append(timeNode(last.time, last.id));
 
-      tr.append(nameTd, stateTd, workTd, depTd, ioTd, timeTd);
+      tr.append(nameTd, stateTd, workTd, depTd, timeTd);
       tr.addEventListener("click", event => {
         if (!btn.contains(event.target) && !window.getSelection()?.toString()) {
           selectMember(member.name, true);
@@ -2755,7 +2395,7 @@ SCRIPT = r"""
 
   function computeGraphLayout(members, edges) {
     const NODE_W = 186;
-    const NODE_H = 66;
+    const NODE_H = 69;
     const COL_GAP = 82;
     const ROW_GAP = 26;
     const PAD_X = 28;
@@ -2903,22 +2543,14 @@ SCRIPT = r"""
     const graphPanel = el("section", undefined, "panel");
     graphPanel.setAttribute("aria-labelledby", "graph-heading");
     const gHead = el("div", undefined, "panel-head");
-    const gTitleWrap = el("div", undefined, "panel-head-title");
     const gTitle = el("h2", "成员协作图");
     gTitle.id = "graph-heading";
-    gTitleWrap.append(
-      gTitle,
-      el("span", data.members.length + " 位成员 · " + data.edges.length + " 条定向连线", "panel-hint")
-    );
-    gHead.append(gTitleWrap);
+    gHead.append(gTitle);
     graphPanel.append(gHead);
 
     if (!data.members.length) {
       const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", "暂无成员与关系记录"),
-        el("span", "任务板产生成员与定向交接后，将在此展示真实流向图。")
-      );
+      empty.append(el("strong", "暂无成员与关系记录"));
       graphPanel.append(empty);
     } else {
       const layout = computeGraphLayout(data.members, data.edges);
@@ -3005,26 +2637,9 @@ SCRIPT = r"""
           class: "graph-edge-path",
           "marker-end": related ? "url(#arrow-active)" : "url(#arrow-default)",
         }));
-
-        // Midpoint of quadratic bezier at t=0.5
-        const lx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
-        const ly = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
-        const labelText = edgeKindSummary(edge.kinds) + " ×" + edge.count;
-        const pillW = Math.max(48, labelText.length * 10 + 16);
-        gEdge.append(svgEl("rect", {
-          x: (lx - pillW / 2).toFixed(1),
-          y: (ly - 10).toFixed(1),
-          width: pillW.toFixed(1),
-          height: "20",
-          rx: "10",
-          class: "graph-edge-pill",
-        }));
-        gEdge.append(svgEl("text", {
-          x: lx.toFixed(1),
-          y: (ly + 3.5).toFixed(1),
-          "text-anchor": "middle",
-          class: "graph-edge-label",
-        }, labelText));
+        const kindNames = [...edge.kinds.keys()].map(kindLabel).join("、");
+        gEdge.prepend(svgEl("title", undefined,
+          humanName(edge.from) + " → " + humanName(edge.to) + " · " + kindNames));
         edgesLayer.append(gEdge);
       }
       svg.append(edgesLayer);
@@ -3043,8 +2658,7 @@ SCRIPT = r"""
           role: "button",
           "aria-pressed": String(selected),
           "aria-label": shownName + "，" + stateText
-            + (role ? "，" + role : "")
-            + "，发 " + member.outCount + " 收 " + member.inCount,
+            + (role ? "，" + role : "") + (member.task ? "，" + member.task : ""),
           "data-focus-key": "graph-node:" + member.name,
         });
         gNode.append(svgEl("title", undefined, shownName
@@ -3065,13 +2679,12 @@ SCRIPT = r"""
         gNode.append(svgEl("text", {
           x: box.x + 14, y: box.y + 42, class: "graph-node-sub",
         }, truncateLabel(subText, 19)));
-
-        const ioLabel = (member.outCount || member.inCount)
-          ? "发 " + member.outCount + " · 收 " + member.inCount
-          : (member.dependency ? "含依赖声明" : "无定向边");
-        gNode.append(svgEl("text", {
-          x: box.x + 14, y: box.y + 57, class: "graph-node-io",
-        }, ioLabel));
+        if (member.task) {
+          const task = member.task.replace(/\s+/g, " ");
+          gNode.append(svgEl("text", {
+            x: box.x + 14, y: box.y + 58, class: "graph-node-task",
+          }, truncateLabel(task, 24)));
+        }
 
         gNode.addEventListener("click", () => selectMember(member.name, true));
         gNode.addEventListener("keydown", event => {
@@ -3103,16 +2716,13 @@ SCRIPT = r"""
     const epHead = el("div", undefined, "panel-head");
     const epTitle = el("h2", "成员间的交接与消息");
     epTitle.id = "edges-list-title";
-    epHead.append(epTitle, el("span", "共 " + data.edges.length + " 组方向", "panel-hint"));
+    epHead.append(epTitle);
     edgePanel.append(epHead);
 
     const epBody = el("div", undefined, "panel-body");
     if (!data.edges.length) {
       const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", "尚无定向交接记录"),
-        el("span", "当成员向特定接收人发出 handoff、ready 或定向消息后，会按真实方向汇总于此。")
-      );
+      empty.append(el("strong", "尚无定向交接记录"));
       epBody.append(empty);
     } else {
       const ul = el("ul", undefined, "ledger-list");
@@ -3125,12 +2735,12 @@ SCRIPT = r"""
           el("span", "→", "route-arrow"),
           createActorButton(edge.to, "edge-t-" + edge.from + "-" + edge.to)
         );
-        head.append(route, el("span", "共 " + edge.count + " 次", "meta-chip mono"));
+        head.append(route);
         li.append(head);
 
         const meta = el("div", undefined, "ledger-item-meta");
-        for (const [k, cnt] of edge.kinds.entries()) {
-          meta.append(el("span", kindLabel(k) + " " + cnt, "meta-chip"));
+        for (const kind of edge.kinds.keys()) {
+          meta.append(el("span", kindLabel(kind), "meta-chip"));
         }
         if (edge.lastEvent) {
           meta.append(el("span", "最近"), timeNode(edge.lastEvent.time, edge.lastEvent.id));
@@ -3150,16 +2760,13 @@ SCRIPT = r"""
     const dpTitle = el("h2", "成员登记的依赖");
     dpTitle.id = "deps-list-title";
     const withDeps = data.members.filter(m => Boolean(m.dependency));
-    dpHead.append(dpTitle, el("span", withDeps.length + " 条原文申报 · 不自动推导连线", "panel-hint"));
+    dpHead.append(dpTitle);
     depPanel.append(dpHead);
 
     const dpBody = el("div", undefined, "panel-body");
     if (!withDeps.length) {
       const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", "当前无成员声明等待或阻塞依赖"),
-        el("span", "这里显示成员登记的依赖。")
-      );
+      empty.append(el("strong", "暂无依赖记录"));
       dpBody.append(empty);
     } else {
       const ul = el("ul", undefined, "ledger-list");
@@ -3179,460 +2786,30 @@ SCRIPT = r"""
     return frag;
   }
 
-  function formatMetricValue(key, value) {
-    if (value === null || value === undefined || value === "") return "未测得";
-    if (typeof value === "boolean") return value ? "是" : "否";
-    if (typeof value === "number") {
-      if (/_ms$/i.test(key)) return formatDurationMs(value);
-      if (/_fraction$|_ratio$|_rate$/i.test(key) && value >= 0 && value <= 1) {
-        return Math.round(value * 1000) / 10 + "%";
-      }
-      return value.toLocaleString("zh-CN");
-    }
-    if (typeof value === "string") return value;
-    if (Array.isArray(value)) {
-      if (!value.length) return "无";
-      return value.map(item => (typeof item === "object" && item !== null ? summarizeObject(item) : String(item))).join("、");
-    }
-    if (typeof value === "object") {
-      if (value.member && typeof value.duration_ms === "number") {
-        return humanName(value.member) + " · " + formatDurationMs(value.duration_ms);
-      }
-      return summarizeObject(value);
-    }
-    return String(value);
-  }
+  function renderImprovementsView() {
+    const panel = el("section", undefined, "panel");
+    panel.setAttribute("aria-labelledby", "improvements-heading");
+    const head = el("div", undefined, "panel-head");
+    const heading = el("h2", "协作改进");
+    heading.id = "improvements-heading";
+    head.append(heading);
 
-  function summarizeObject(obj) {
-    if (!obj || typeof obj !== "object") return String(obj ?? "—");
-    const parts = [];
-    for (const [k, v] of Object.entries(obj)) {
-      if (v === null || v === undefined || v === "") continue;
-      if (typeof v === "object") continue;
-      const label = Object.hasOwn(METRIC_LABELS, k) ? METRIC_LABELS[k] : k;
-      parts.push(label + " " + formatMetricValue(k, v));
-    }
-    return parts.length ? parts.join(" · ") : "—";
-  }
-
-  function extractReviewMetrics(review) {
-    const cards = [];
-    const seenKeys = new Set();
-
-    function pushCard(id, label, value, sub) {
-      if (seenKeys.has(id)) return;
-      seenKeys.add(id);
-      cards.push({ label, value, sub: sub || null });
-    }
-
-    // Structured swarm_review.py schema v1 fields
-    if ("wall_clock_ms" in review) {
-      const span = review.started_at_ms && review.finished_at_ms
-        ? formatClock(review.started_at_ms) + " → " + formatClock(review.finished_at_ms)
-        : (review.started_at_ms ? "开始于 " + formatClock(review.started_at_ms) : null);
-      pushCard("wall_clock_ms", "轮次总耗时", formatDurationMs(review.wall_clock_ms), span);
-    }
-    if (review.members && typeof review.members === "object" && !Array.isArray(review.members)) {
-      const m = review.members;
-      if ("recorded" in m) pushCard("members.recorded", "登记成员", formatMetricValue("recorded", m.recorded));
-      if ("peak_active" in m) {
-        pushCard("members.peak_active", "同时活跃峰值",
-          typeof m.peak_active === "number" ? m.peak_active + " 人" : "未测得",
-          "按状态上报顺序实测");
-      }
-      if ("waiting_ms" in m) {
-        const sub = m.longest_wait && m.longest_wait.member
-          ? "最长：" + humanName(m.longest_wait.member) + " " + formatDurationMs(m.longest_wait.duration_ms)
-          : null;
-        pushCard("members.waiting_ms", "累计等待时长", formatDurationMs(m.waiting_ms), sub);
-      }
-      if ("blocked_ms" in m) {
-        const subParts = [];
-        if (typeof m.blocked_wall_clock_ms === "number" && m.blocked_wall_clock_ms > 0) {
-          subParts.push("覆盖 " + formatDurationMs(m.blocked_wall_clock_ms));
-        }
-        if (typeof m.blocked_wall_clock_fraction === "number" && m.blocked_wall_clock_fraction > 0) {
-          subParts.push("占比 " + Math.round(m.blocked_wall_clock_fraction * 100) + "%");
-        }
-        if (m.longest_block && m.longest_block.member) {
-          subParts.push("最长 " + humanName(m.longest_block.member));
-        }
-        pushCard("members.blocked_ms", "累计阻塞时长", formatDurationMs(m.blocked_ms), subParts.join(" · ") || null);
-      }
-    }
-    if (review.handoffs && typeof review.handoffs === "object" && !Array.isArray(review.handoffs)) {
-      const h = review.handoffs;
-      if ("sent" in h) {
-        const ack = typeof h.acknowledged === "number" ? h.acknowledged : 0;
-        const unack = typeof h.unacknowledged === "number" ? h.unacknowledged : 0;
-        pushCard("handoffs.sent", "定向交接", ack + " / " + h.sent + " 已确认",
-          unack ? "待确认 " + unack + " 条" : (h.sent ? "已全部确认" : "无交接事件"));
-      }
-      if ("median_ack_ms" in h) {
-        pushCard("handoffs.median_ack_ms", "交接确认中位耗时", formatDurationMs(h.median_ack_ms),
-          Array.isArray(h.latencies_ms) && h.latencies_ms.length
-            ? "样本 " + h.latencies_ms.length + " 条" : null);
-      }
-    }
-    if (review.evidence && typeof review.evidence === "object" && !Array.isArray(review.evidence)) {
-      const ev = review.evidence;
-      if ("event_count" in ev) {
-        const parts = [];
-        if (typeof ev.timed_event_count === "number") parts.push("含时间戳 " + ev.timed_event_count);
-        if (typeof ev.member_update_count === "number") parts.push("状态上报 " + ev.member_update_count);
-        pushCard("evidence.event_count", "复盘依据事件", String(ev.event_count) + " 条", parts.join(" · ") || null);
-      }
-    }
-
-    // Dynamic review.metrics (object map OR array of metric items)
-    const rawMetrics = review.metrics;
-    if (Array.isArray(rawMetrics)) {
-      rawMetrics.forEach((item, idx) => {
-        if (!item) return;
-        if (typeof item === "string" || typeof item === "number") {
-          pushCard("metrics[" + idx + "]", "指标 #" + (idx + 1), String(item));
-          return;
-        }
-        if (typeof item === "object") {
-          const key = item.key || item.name || item.label || ("metric_" + idx);
-          const label = item.label || (Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key] : String(key));
-          const val = "value" in item ? formatMetricValue(String(key), item.value) : summarizeObject(item);
-          const sub = item.detail || item.note || item.unit || null;
-          pushCard("metrics:" + key, label, val, sub ? String(sub) : null);
-        }
-      });
-    } else if (rawMetrics && typeof rawMetrics === "object") {
-      for (const [key, val] of Object.entries(rawMetrics)) {
-        if (val && typeof val === "object" && !Array.isArray(val) && !(val.member && "duration_ms" in val)) {
-          for (const [subKey, subVal] of Object.entries(val)) {
-            if (Array.isArray(subVal) && subVal.length && typeof subVal[0] === "object") continue;
-            const parentLabel = Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key] : key;
-            const childLabel = Object.hasOwn(METRIC_LABELS, subKey) ? METRIC_LABELS[subKey] : subKey;
-            pushCard("metrics:" + key + "." + subKey, parentLabel + " · " + childLabel,
-              formatMetricValue(subKey, subVal));
-          }
-        } else {
-          const label = Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key] : key;
-          pushCard("metrics:" + key, label, formatMetricValue(key, val));
-        }
-      }
-    }
-    return cards;
-  }
-
-  function extractSuggestions(review) {
-    if (!review || typeof review !== "object") return [];
-    const sources = [review.suggestions, review.recommendations, review.next_steps, review.actions];
-    const items = [];
-    const dedupe = new Set();
-    for (const src of sources) {
-      if (!src) continue;
-      const list = Array.isArray(src) ? src : [src];
-      for (const raw of list) {
-        if (raw === null || raw === undefined || raw === "") continue;
-        if (typeof raw === "string") {
-          const text = raw.trim();
-          if (text && !dedupe.has(text)) {
-            dedupe.add(text);
-            items.push({ title: null, detail: text, tag: null });
-          }
-        } else if (typeof raw === "object") {
-          const title = raw.title || raw.action || raw.summary || null;
-          const detail = raw.detail || raw.text || raw.reason || raw.description || raw.message || null;
-          const tag = raw.priority || raw.category || raw.owner || null;
-          const key = String(title || "") + "|" + String(detail || "");
-          if ((title || detail) && !dedupe.has(key)) {
-            dedupe.add(key);
-            items.push({
-              title: title ? String(title) : null,
-              detail: detail ? String(detail) : null,
-              tag: tag ? String(tag) : null,
-            });
-          } else if (!title && !detail) {
-            const fallback = summarizeObject(raw);
-            if (fallback !== "—" && !dedupe.has(fallback)) {
-              dedupe.add(fallback);
-              items.push({ title: null, detail: fallback, tag: null });
-            }
-          }
-        }
-      }
-    }
-    return items;
-  }
-
-  function renderReviewView() {
-    const data = app.data;
-    const frag = document.createDocumentFragment();
-
-    // Historical runs switcher strip for fast round-by-round review comparison
-    if (data.runs.length > 1) {
-      const stripPanel = el("section", undefined, "panel");
-      stripPanel.setAttribute("aria-labelledby", "review-runs-title");
-      const sHead = el("div", undefined, "panel-head");
-      const sTitle = el("h2", "切换轮次复盘");
-      sTitle.id = "review-runs-title";
-      sHead.append(sTitle, el("span", "共记录 " + data.runs.length + " 轮", "panel-hint"));
-      stripPanel.append(sHead);
-
-      const sBody = el("div", undefined, "panel-body");
-      const strip = el("div", undefined, "runs-strip");
-      for (const run of data.runs) {
-        const btn = el("button", undefined, "run-chip-btn");
-        btn.type = "button";
-        const isCurrent = data.runId === run.run_id;
-        btn.setAttribute("aria-current", String(isCurrent));
-        btn.dataset.focusKey = "review-run:" + run.run_id;
-        btn.append(el("span", "#" + run.run_id, "meta-chip mono"));
-        const titleSpan = el("span", run.title || "未命名轮次", "run-chip-title");
-        titleSpan.title = run.title || "未命名轮次";
-        btn.append(titleSpan);
-        const om = runOutcomeMeta(run, run !== data.runs[0]);
-        btn.append(el("span", om.text, "outcome-pill " + om.cls));
-        btn.addEventListener("click", () => selectRun(run.run_id));
-        strip.append(btn);
-      }
-      sBody.append(strip);
-      stripPanel.append(sBody);
-      frag.append(stripPanel);
-    }
-
-    const review = data.review;
-    const activeRun = data.runId ? data.runs.find(r => r.run_id === data.runId) || null : null;
-
-    if (!hasReviewContent(review)) {
-      const emptyPanel = el("section", undefined, "panel");
-      const eHead = el("div", undefined, "panel-head");
-      const headTitle = el("h2", "每轮复盘");
-      eHead.append(headTitle);
-      if (activeRun) {
-        const om = runOutcomeMeta(activeRun, data.historical);
-        eHead.append(el("span", "#" + activeRun.run_id + " · " + om.text, "outcome-pill " + om.cls));
-      }
-      emptyPanel.append(eHead);
-
-      const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", "当前轮次尚未保存复盘数据"),
-        el("span", activeRun
-          ? "轮次 #" + activeRun.run_id + (activeRun.title ? "（" + activeRun.title + "）" : "")
-            + "收口或生成复盘后，将在此展示实测耗时、交接确认与下轮建议。"
-          : "本任务板尚未写入轮次复盘记录。如有历史轮次，可从顶部切换查看。")
+    const body = el("div", undefined, "panel-body");
+    const list = el("ul", undefined, "improvement-list");
+    for (const finding of app.data.findings) {
+      const item = el("li", undefined, "improvement-item");
+      const detail = el("dl", undefined, "improvement-detail");
+      detail.append(
+        el("dt", "事实"), el("dd", finding.evidence),
+        el("dt", "影响"), el("dd", finding.impact),
+        el("dt", "改法"), el("dd", finding.action)
       );
-      emptyPanel.append(empty);
-      frag.append(emptyPanel);
-      return frag;
+      item.append(el("h3", finding.title), detail);
+      list.append(item);
     }
-
-    // Review Header + Metrics Panel
-    const mainPanel = el("section", undefined, "panel");
-    mainPanel.setAttribute("aria-labelledby", "review-main-title");
-    const rHead = el("div", undefined, "panel-head");
-    const rTitleWrap = el("div", undefined, "panel-head-title");
-    const rTitle = el("h2", review.title || activeRun?.title || "本轮复盘摘要");
-    rTitle.id = "review-main-title";
-    rTitleWrap.append(rTitle);
-    const displayRunId = review.run_id ?? data.runId;
-    if (displayRunId !== null && displayRunId !== undefined) {
-      rTitleWrap.append(el("span", "轮次 #" + displayRunId, "meta-chip mono"));
-    }
-    const om = activeRun
-      ? runOutcomeMeta({ ...activeRun, outcome: review.outcome ?? activeRun.outcome }, data.historical)
-      : outcomeMeta(review.outcome);
-    rHead.append(rTitleWrap, el("span", om.text, "outcome-pill " + om.cls));
-    mainPanel.append(rHead);
-
-    const rBody = el("div", undefined, "panel-body");
-    const summaryText = review.summary || review.conclusion || review.note;
-    if (typeof summaryText === "string" && summaryText.trim()) {
-      rBody.append(el("p", summaryText.trim(), "review-summary-text"));
-    }
-
-    const metricCards = extractReviewMetrics(review);
-    if (metricCards.length) {
-      const grid = el("div", undefined, "metrics-grid");
-      for (const card of metricCards) {
-        const box = el("div", undefined, "metric-card");
-        box.append(el("span", card.label, "metric-label"), el("strong", card.value, "metric-value"));
-        if (card.sub) box.append(el("span", card.sub, "metric-sub"));
-        grid.append(box);
-      }
-      rBody.append(grid);
-    } else {
-      rBody.append(el("p", "复盘记录中暂无结构化指标字段。", "panel-hint"));
-    }
-    mainPanel.append(rBody);
-    frag.append(mainPanel);
-
-    // Suggestions + Omissions two-column section
-    const twoCol = el("div", undefined, "review-two-col");
-
-    // Suggestions
-    const sugPanel = el("section", undefined, "panel");
-    sugPanel.setAttribute("aria-labelledby", "review-sug-title");
-    const sugHead = el("div", undefined, "panel-head");
-    const sugTitle = el("h2", "下轮改进建议");
-    sugTitle.id = "review-sug-title";
-    const suggestions = extractSuggestions(review);
-    sugHead.append(sugTitle, el("span", suggestions.length + " 条", "panel-hint"));
-    sugPanel.append(sugHead);
-
-    const sugBody = el("div", undefined, "panel-body");
-    if (!suggestions.length) {
-      const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", "暂无需要特别调整的建议"),
-        el("span", "本轮未触发延迟、未确认交接或状态缺失类提醒。")
-      );
-      sugBody.append(empty);
-    } else {
-      const ol = el("ol", undefined, "suggestion-list");
-      suggestions.forEach((item, idx) => {
-        const li = el("li", undefined, "suggestion-item");
-        li.append(el("span", String(idx + 1), "suggestion-index"));
-        const content = el("div", undefined, "suggestion-content");
-        if (item.title) content.append(el("p", item.title, "suggestion-title"));
-        if (item.detail) content.append(el("p", item.detail, "suggestion-detail"));
-        if (item.tag) content.append(el("span", item.tag, "meta-chip"));
-        li.append(content);
-        ol.append(li);
-      });
-      sugBody.append(ol);
-    }
-    sugPanel.append(sugBody);
-    twoCol.append(sugPanel);
-
-    // Omissions / Gaps
-    const omPanel = el("section", undefined, "panel");
-    omPanel.setAttribute("aria-labelledby", "review-om-title");
-    const omHead = el("div", undefined, "panel-head");
-    const omTitle = el("h2", "记录缺口与核对项");
-    omTitle.id = "review-om-title";
-    const rawOmissions = Array.isArray(review.omissions)
-      ? review.omissions
-      : (Array.isArray(review.gaps) ? review.gaps : []);
-    omHead.append(omTitle, el("span", rawOmissions.length ? rawOmissions.length + " 项" : "记录完整", "panel-hint"));
-    omPanel.append(omHead);
-
-    const omBody = el("div", undefined, "panel-body");
-    if (!rawOmissions.length) {
-      const empty = el("div", undefined, "empty-state");
-      empty.append(
-        el("strong", "未发现记录缺口"),
-        el("span", "时间边界、成员状态闭合与交接确认均无异常记录。")
-      );
-      omBody.append(empty);
-    } else {
-      const ul = el("ul", undefined, "omission-list");
-      for (const omItem of rawOmissions) {
-        const li = el("li", undefined, "omission-item");
-        if (typeof omItem === "string") {
-          li.append(el("p", omItem, "omission-title"));
-        } else if (omItem && typeof omItem === "object") {
-          const code = omItem.code || omItem.type || omItem.kind || "";
-          const label = omItem.message || omItem.label
-            || (Object.hasOwn(OMISSION_LABELS, code) ? OMISSION_LABELS[code] : (code || "待核对项"));
-          const head = el("div", undefined, "omission-head");
-          head.append(el("span", label, "omission-title"));
-          if (typeof omItem.count === "number") {
-            head.append(el("span", omItem.count + " 处", "meta-chip warn mono"));
-          }
-          li.append(head);
-
-          const evWrap = el("div", undefined, "omission-evidence");
-          if (Array.isArray(omItem.event_ids)) {
-            for (const eid of omItem.event_ids) evWrap.append(el("span", "事件 #" + eid, "meta-chip mono"));
-          }
-          if (Array.isArray(omItem.members)) {
-            for (const mName of omItem.members) evWrap.append(createActorButton(String(mName), "om-member"));
-          }
-          if (Array.isArray(omItem.task_ids)) {
-            for (const tid of omItem.task_ids) evWrap.append(el("span", "任务 #" + tid, "meta-chip mono"));
-          }
-          if (evWrap.childNodes.length) li.append(evWrap);
-        }
-        ul.append(li);
-      }
-      omBody.append(ul);
-    }
-    omPanel.append(omBody);
-    twoCol.append(omPanel);
-    frag.append(twoCol);
-
-    // Per-member timing breakdown (factual only, from review.members.details)
-    const memberDetails = review.members && Array.isArray(review.members.details) ? review.members.details : [];
-    if (memberDetails.length) {
-      const detPanel = el("section", undefined, "panel");
-      detPanel.setAttribute("aria-labelledby", "review-member-timing");
-      const dHead = el("div", undefined, "panel-head");
-      const dTitle = el("h2", "成员状态与等待阻塞明细");
-      dTitle.id = "review-member-timing";
-      dHead.append(dTitle, el("span", "仅按已记录时间戳统计，缺失项保留「未测得」", "panel-hint"));
-      detPanel.append(dHead);
-
-      const tWrap = el("div", undefined, "table-wrap");
-      const table = el("table", undefined, "mini-table");
-      const thead = el("thead");
-      const hr = el("tr");
-      for (const label of ["成员", "终态", "等待时长", "阻塞时长"]) {
-        const th = el("th", label);
-        th.scope = "col";
-        hr.append(th);
-      }
-      thead.append(hr);
-      table.append(thead);
-
-      const tbody = el("tbody");
-      for (const row of memberDetails) {
-        if (!row || typeof row !== "object") continue;
-        const tr = el("tr");
-        const nameTd = el("td");
-        nameTd.append(row.name ? createActorButton(String(row.name), "rev-member") : el("span", "—"));
-        const stTd = el("td");
-        stTd.append(statusPill(row.state, RECORDED_STATE_LABELS[normalizeState(row.state)]));
-        const waitTd = el("td", formatDurationMs(row.waiting_ms), "time-text");
-        const blkTd = el("td", formatDurationMs(row.blocked_ms), "time-text");
-        tr.append(nameTd, stTd, waitTd, blkTd);
-        tbody.append(tr);
-      }
-      table.append(tbody);
-      tWrap.append(table);
-      detPanel.append(tWrap);
-      frag.append(detPanel);
-    }
-
-    // Catch-all for any extra dynamic fields on review
-    const knownTopKeys = new Set([
-      "schema_version", "run_id", "title", "outcome", "started_at_ms", "finished_at_ms",
-      "wall_clock_ms", "members", "handoffs", "omissions", "gaps", "recommendations",
-      "suggestions", "next_steps", "actions", "evidence", "metrics", "summary", "conclusion", "note",
-    ]);
-    const extraEntries = Object.entries(review).filter(([k, v]) => {
-      if (knownTopKeys.has(k)) return false;
-      if (v === null || v === undefined || v === "") return false;
-      if (Array.isArray(v) && !v.length) return false;
-      return true;
-    });
-    if (extraEntries.length) {
-      const extraPanel = el("section", undefined, "panel");
-      const exHead = el("div", undefined, "panel-head");
-      exHead.append(el("h2", "补充复盘字段"), el("span", "动态扩展内容", "panel-hint"));
-      extraPanel.append(exHead);
-
-      const exBody = el("div", undefined, "panel-body");
-      const dl = el("dl", undefined, "extra-dl");
-      for (const [key, val] of extraEntries) {
-        dl.append(
-          el("dt", Object.hasOwn(METRIC_LABELS, key) ? METRIC_LABELS[key] : key),
-          el("dd", formatMetricValue(key, val))
-        );
-      }
-      exBody.append(dl);
-      extraPanel.append(exBody);
-      frag.append(extraPanel);
-    }
-
-    return frag;
+    body.append(list);
+    panel.append(head, body);
+    return panel;
   }
 
   function renderInspector() {
@@ -3685,41 +2862,33 @@ SCRIPT = r"""
     workSec.append(el("h3", "状态与任务"));
     const dl = el("dl", undefined, "detail-dl");
 
-    function addField(label, value, extraNode) {
+    function addField(fields, label, value, extraNode) {
       const wrap = el("div", undefined, "detail-field");
       wrap.append(el("dt", label));
       const dd = el("dd", value);
       if (extraNode) dd.append(" ", extraNode);
       wrap.append(dd);
-      dl.append(wrap);
+      fields.append(wrap);
     }
 
-    addField("任务", member.task || "尚无任务说明");
-    if (member.dependency) addField("依赖 / 下一步", dependencyLabel(member.dependency));
+    addField(dl, "任务", member.task || "尚无任务说明");
+    if (member.dependency) addField(dl, "依赖 / 下一步", dependencyLabel(member.dependency));
 
     const recent = publicMemberMessage(member);
     if (recent) {
-      addField("最近公开消息", recent.text, timeNode(recent.time, recent.id));
+      addField(dl, "最近公开消息", recent.text, timeNode(recent.time, recent.id));
     }
-
-    const modelText = [
-      member.model,
-      member.reasoningEffort ? "推理档位 " + member.reasoningEffort : null,
-    ].filter(Boolean).join(" · ");
-    addField("成员 ID", member.name);
-    if (member.source === "codex") addField("来源", "Codex");
-    if (modelText) addField("模型与推理档位", modelText);
 
     const last = memberLastTime(member);
     const stampText = last.time ? formatDateTime(last.time) : (last.id ? "事件 #" + last.id : "—");
-    addField("最近更新", stampText);
+    addField(dl, "最近更新", stampText);
     workSec.append(dl);
     body.append(workSec);
 
     // Section 2: Real Directed Peers
     const peersSec = el("section", undefined, "inspector-section");
     const relatedEdges = data.edges.filter(e => e.from === member.name || e.to === member.name);
-    peersSec.append(el("h3", "交接与消息（" + relatedEdges.length + "）"));
+    peersSec.append(el("h3", "交接与消息"));
     if (!relatedEdges.length) {
       peersSec.append(el("p", "本轮尚无涉及该成员的定向交接或消息。", "panel-hint"));
     } else {
@@ -3733,7 +2902,7 @@ SCRIPT = r"""
           el("span", isOut ? "发往" : "来自", "meta-chip"),
           createActorButton(peerName, "inspector-peer-" + (isOut ? "o-" : "i-"))
         );
-        const summary = el("span", edgeKindSummary(edge.kinds) + " ×" + edge.count, "meta-chip mono");
+        const summary = el("span", edgeKindSummary(edge.kinds), "meta-chip");
         li.append(dirWrap, summary);
         ul.append(li);
       }
@@ -3746,7 +2915,7 @@ SCRIPT = r"""
     const relatedEvents = data.events.filter(ev =>
       ev.senderName === member.name || ev.toName === member.name || ev.member === member.name
     ).reverse();
-    evSec.append(el("h3", "相关时间线（" + relatedEvents.length + "）"));
+    evSec.append(el("h3", "相关时间线"));
     if (!relatedEvents.length) {
       evSec.append(el("p", "当前轮次暂无与该成员直接相关的事件。", "panel-hint"));
     } else {
@@ -3757,6 +2926,20 @@ SCRIPT = r"""
       evSec.append(ol);
     }
     body.append(evSec);
+
+    const diagnostics = el("details", undefined, "inspector-section inspector-diagnostics");
+    diagnostics.dataset.member = member.name;
+    const previous = inspectorNode.querySelector(".inspector-diagnostics");
+    diagnostics.open = previous?.dataset.member === member.name && previous.open;
+    const diagnosticsTitle = el("summary", "运行信息");
+    diagnosticsTitle.dataset.focusKey = "inspector-diagnostics";
+    const diagnosticsFields = el("dl", undefined, "detail-dl");
+    addField(diagnosticsFields, "成员 ID", member.name);
+    if (member.source === "codex") addField(diagnosticsFields, "来源", "Codex");
+    if (member.model) addField(diagnosticsFields, "模型", member.model);
+    if (member.reasoningEffort) addField(diagnosticsFields, "推理档位", member.reasoningEffort);
+    diagnostics.append(diagnosticsTitle, diagnosticsFields);
+    body.append(diagnostics);
 
     frag.append(body);
     inspectorNode.replaceChildren(frag);
@@ -3781,7 +2964,7 @@ SCRIPT = r"""
     if (app.activeView === "members") content = renderMembersView();
     else if (app.activeView === "messages") content = renderMessagesView();
     else if (app.activeView === "graph") content = renderGraphView();
-    else if (app.activeView === "review") content = renderReviewView();
+    else if (app.activeView === "improvements") content = renderImprovementsView();
     else content = renderHumanOverview();
 
     stageNode.replaceChildren(content);
@@ -3797,8 +2980,9 @@ SCRIPT = r"""
 
   function renderAll() {
     updateRunSelector();
+    updateViewTabs();
     updateRunMeta();
-    updateSummaryCounters();
+    updateStatusFilters();
     updateChromeStatus();
     renderWorkspace();
   }
@@ -3858,8 +3042,8 @@ SCRIPT = r"""
       if (error && error.name === "AbortError") return;
       app.offline = true;
       app.errorKind = "network";
-      updateChromeStatus();
-      if (!displayedSnapshot()) renderStage();
+      if (displayedSnapshot()) updateChromeStatus();
+      else renderAll();
     } finally {
       if (seq === app.requestSeq) {
         app.timerId = setTimeout(() => fetchSnapshot(false), 2000);
@@ -3925,7 +3109,7 @@ HTML = f"""<!doctype html>
     </div>
 
     <main id="workspace" class="workspace" data-inspector-open="false">
-      <div id="stage" class="stage" role="tabpanel"></div>
+      <div id="stage" class="stage" role="tabpanel" tabindex="0"></div>
       <aside id="inspector" class="inspector" aria-label="成员详情" hidden></aside>
     </main>
   </div>

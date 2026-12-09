@@ -26,7 +26,7 @@ python3 "$tool" ack "$board" --event "$event" --recipient verifier --json
 
 ## 每轮收工
 
-独立验收结束后，协调者执行 `python3 "$tool" finish "$board" --run ID --outcome completed --require-ack`。失败或中断的轮次可分别标记为 failed 或 interrupted。系统在收口时保存复盘，重复关闭沿用已保存的结果。通过面板或 `python3 "$tool" review "$board" --run ID` 回看。复盘只使用该轮登记的成员状态、交接和时间。不知道单人做同一件事要多久时，不能据此估计提速。
+协调者完成独立验收后执行 `python3 "$tool" finish "$board" --run ID --outcome completed --require-ack --findings-only`。正常结束时直接在聊天交付成果。只有整轮结束且存在有证据的协作问题，聊天和面板才出现改进建议。例如，一项交接在轮次中断时仍无人领取，可以定位到原始事件，恢复时先找到接手人。需要排查原始时间或交接记录时，可显式运行 `python3 "$tool" review "$board" --run ID`。失败或中断分别记录为 failed 或 interrupted。
 
 ## 查看实时进度
 
@@ -34,7 +34,7 @@ python3 "$tool" ack "$board" --event "$event" --recipient verifier --json
 
 [查看同一案例的交接路线](docs/relay-demo.png) · [观看真实面板更新的短演示](docs/live-demo.gif)
 
-协调者在首批派单时把链接发到聊天里。首页显示任务目标、领队、负责每项工作的人和最近变化。可以换一种方式按交接顺序看，也可以点成员查看具体依据，打开协作图或回看历史复盘。领队固定置顶。成员登记时可用 `--display-name` 选择日常称呼。页面约每两秒读取新数据，已有浏览器页能直接看到成员更新；聊天里由协调者报告阶段性变化。成员正在运行但还没有新回执时，页面会保留上次记录。
+协调者在首批派单时把链接发到聊天里。首页显示任务目标、领队、负责每项工作的人和最近变化。可以换一种方式按交接顺序看，也可以点成员查看具体依据，打开协作图查看谁把工作交给了谁。领队固定置顶。成员登记时可用 `--display-name` 选择日常称呼。页面约每两秒读取新数据，已有浏览器页能直接看到成员更新；聊天里由协调者报告阶段性变化。成员正在运行但还没有新回执时，页面会保留上次记录。
 
 ```sh
 python3 "$tool" member "$board" --name verifier --role 验证 --task 复核两轮面试的重复提问 --state active
@@ -44,6 +44,10 @@ python3 skills/portable-swarm/scripts/swarm_view.py --board "$board" --port 0
 复制终端输出的完整本机链接。前台运行时按 Ctrl+C 关闭服务。在 macOS/Linux 需要跨轮复用链接时，运行同一命令并加 `--ensure`。Codex 本机在该命令加 `--codex-thread "$CODEX_THREAD_ID"`，可补显示未登记的直接子代理。链接仅在运行服务的设备上可用。用远程宿主时，协调者在聊天里列出同样的状态和更新时间。
 
 参考 [Google Antigravity Swarm](https://antigravity.google/docs/swarm/)、[DSH 上游](https://github.com/deepseek-ai/deepseek-harness)、[WorkBuddy 官方文档](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Task-Bar)。
+
+## 任务开始后能再加人吗？
+
+在当前聊天直接说“这轮再加一位资料研究员，找两张产品实拍”，领队可以通过宿主派一位新成员，将其登记到当前轮次。打开的页面在下次读取时出现这位队友。说“让刚才的研究员再核对日期”，则可以给原成员续派，面板更新其当前任务。页面只读，新增一条任务文字本身不会启动模型。新目标另开轮次，按需增员仍受宿主的并发上限约束。
 
 ## 怎样辨认成员真的协作过
 
@@ -62,4 +66,4 @@ flowchart LR
 
 实测一次项目评审：共有 10 位成员参与，按子线程开始到首次任务完成的时间段计算，峰值重叠 9 位。测试编写者和执行者在重叠期间有直接往返。首次断言没处理题目的分类前缀，执行者退回，作者修正，复跑后复现了跨轮重复提问。该轮旧板只保存了协调者的一条简报。宿主消息证明了协作，旧板未能单独还原过程。这是加入成员与进展视图的起点。模型对“已经派单”的文字描述不能代替运行事件。
 
-[阅读复刻笔记](article.md) · [查看独立测试及三端验证记录](docs/verification.md)
+[Orca 的 Bots 设计、源码与本项目的取舍](docs/orca-research.md) · [阅读复刻笔记](article.md) · [查看独立测试及三端验证记录](docs/verification.md)

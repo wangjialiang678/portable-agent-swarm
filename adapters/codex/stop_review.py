@@ -111,7 +111,7 @@ def hook_output(payload):
             if not claimed.rowcount:
                 return None
         (run_id,) = binding
-        return {"systemMessage": f"蜂群轮次 {run_id} 的复盘尚未保存。请恢复任务，或核对交付后按实际结果收尾。"}
+        return {"systemMessage": f"蜂群轮次 {run_id} 尚未收尾。请恢复任务，或核对交付后按实际结果结束本轮。"}
 
 
 def main():

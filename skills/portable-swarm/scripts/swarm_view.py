@@ -21,14 +21,14 @@ import tempfile
 import time
 from urllib.parse import parse_qsl
 
-from swarm_board import handoff_acknowledgements, iter_events, list_runs, open_board, resolve_run, stored_review
+from swarm_board import handoff_acknowledgements, iter_events, list_runs, open_board, resolve_run, stored_findings
 from swarm_codex import iso_time, merge_codex_members
 from swarm_panel import HTML, SCRIPT, STYLE
 
 
 BROADCAST = {"@all", "all"}
 COORDINATOR = "coordinator"
-VIEW_PROTOCOL_VERSION = 4
+VIEW_PROTOCOL_VERSION = 5
 VIEW_VERSION = f"{VIEW_PROTOCOL_VERSION}:{sha256(HTML).hexdigest()}"
 STATES = {
     "active": "active", "running": "active", "working": "active", "活跃": "active",
@@ -75,7 +75,7 @@ def read_snapshot(database, codex_thread=None, run_id=None):
             raise UnknownRun("run not found") from error
         runs = list_runs(connection)
         rows = list(iter_events(connection, run_id=selected))
-        review = stored_review(connection, selected)
+        findings = stored_findings(connection, selected, rows=rows)
         acknowledgements = handoff_acknowledgements(connection, selected)
 
     members, events = {}, []
@@ -163,7 +163,7 @@ def read_snapshot(database, codex_thread=None, run_id=None):
         member_rows = [coordinator, *(member for member in member_rows if member["name"] != COORDINATOR)]
     for member in member_rows:
         member.setdefault("displayName", member["name"])
-    return {"members": member_rows, "events": events, "runs": runs, "run_id": selected, "review": review}
+    return {"members": member_rows, "events": events, "runs": runs, "run_id": selected, "findings": findings}
 
 
 def csp_hash(value):

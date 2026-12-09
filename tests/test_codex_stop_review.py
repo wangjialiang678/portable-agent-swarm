@@ -86,7 +86,11 @@ class CodexStopReviewTest(unittest.TestCase):
         self.assertEqual(self.stop(ROOT_CHAT, "different_turn"), "")
 
         first = json.loads(self.stop(ROOT_CHAT, "turn_root_1"))
-        self.assertIn("复盘尚未保存", first["systemMessage"])
+        self.assertEqual(
+            first["systemMessage"],
+            f"蜂群轮次 {root_run['run_id']} 尚未收尾。请恢复任务，或核对交付后按实际结果结束本轮。",
+        )
+        self.assertNotIn("复盘", first["systemMessage"])
         self.assertEqual(self.stop(ROOT_CHAT, "turn_root_1"), "")
         with sqlite3.connect(f"file:{root_board}?mode=ro", uri=True) as connection:
             finished, outcome = connection.execute(

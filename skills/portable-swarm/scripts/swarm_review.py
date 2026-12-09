@@ -302,3 +302,113 @@ def build_review(*, round_row, events, tasks=(), members=(), now=None):
             "member_update_count": member_update_count,
         },
     }
+
+
+def _label(value):
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+
+def project_findings(review, events=()):
+    """Project closed-round findings from saved evidence, including v1 reviews."""
+    if not review or _milliseconds(review.get("finished_at_ms")) is None:
+        return []
+
+    findings = []
+    omissions = {item["code"]: item for item in review.get("omissions", ())}
+    final_states = review.get("members", {}).get("final_states", {})
+    recipients, labels, updates, blockers = {}, {}, {}, {}
+
+    for event in events:
+        event_id = event["id"]
+        recipient = _label(event.get("to"))
+        if event["kind"] == "handoff":
+            recipients[event_id] = _member_name(recipient)
+        if event["kind"] != "member" or recipient.casefold() not in BROADCAST_RECIPIENTS:
+            continue
+        update = _member_update(event)
+        name = _member_name(update.get("name"))
+        if name is None:
+            continue
+        if label := _label(update.get("displayName")):
+            labels[name] = label
+        state = _member_state(update.get("state"))
+        updates[name] = event_id
+        dependency = _label(update.get("dependency"))
+        if state == "blocked" and (dependency or final_states.get(name) == "blocked"):
+            blockers[name] = (event_id, dependency)
+
+    def add(code, title, evidence, impact, action):
+        findings.append(dict(code=code, title=title, evidence=evidence, impact=impact, action=action))
+
+    def member_ref(name):
+        return labels.get(name, _label(name))
+
+    pending = review.get("handoffs", {}).get(
+        "unacknowledged_event_ids", omissions.get("unacknowledged_handoffs", {}).get("event_ids", ())
+    )
+    if pending:
+        refs = []
+        for event_id in pending:
+            recipient = recipients.get(event_id)
+            refs.append(f"#{event_id}（接手人 {recipient}）" if recipient else f"#{event_id}")
+        add(
+            "unacknowledged_handoffs", "交接尚未确认", f"截至收尾，交接 {'、'.join(refs)} 仍未获确认。",
+            "交接记录无法确认接手是否成功。",
+            "按事件编号核实接手人和处理状态。仍需交接的事项应指派接手人，并请对方确认。",
+        )
+
+    for name, state in final_states.items():
+        if state == "blocked":
+            blockers.setdefault(name, (None, ""))
+    if blockers:
+        refs = []
+        for name, (event_id, dependency) in sorted(blockers.items()):
+            status = "收尾时仍记录为阻塞" if final_states.get(name) == "blocked" else "曾登记阻塞"
+            reference = f"{member_ref(name)}{status}"
+            if event_id is not None:
+                reference += f"（#{event_id}）"
+            if dependency:
+                reference += f"，依赖为「{dependency}」"
+            refs.append(reference)
+        add(
+            "recorded_blockers", "成员记录过阻塞", "。".join(refs) + "。",
+            "这些环节在阻塞记录所指的阶段无法继续。",
+            "下次派单时明确依赖的负责人和解阻条件。收尾时仍阻塞的事项应登记后续负责人和下一步。",
+        )
+
+    if review.get("outcome") == "completed":
+        unfinished = []
+        unfinished_states = {"active": "执行中", "waiting": "等待中"}
+        for name, state in sorted(final_states.items()):
+            if state in unfinished_states:
+                reference = f"{member_ref(name)}仍记录为{unfinished_states[state]}"
+                if name in updates:
+                    reference += f"（#{updates[name]}）"
+                unfinished.append(reference)
+        if unfinished:
+            add(
+                "unclosed_members", "成员状态尚未收口", "轮次已标记完成。" + "。".join(unfinished) + "。",
+                "仅凭结项记录无法核对这些分工的交付或移交状态。",
+                "结束轮次前逐项核对分工结果，补记已完成或已移交的事项和负责人。",
+            )
+
+        open_tasks = [
+            _label(str(task_id))
+            for task_id in omissions.get("unclosed_tasks", {}).get("task_ids", ())
+            if task_id is not None and str(task_id).strip()
+        ]
+        if open_tasks:
+            add(
+                "unclosed_tasks", "任务状态尚未收口", f"轮次已标记完成，任务 {'、'.join(open_tasks)} 尚未结项。",
+                "结项记录无法确认这些任务是否已交付或移交。",
+                "结束轮次前核对任务的交付状态，明确仍待处理事项的负责人。",
+            )
+
+    return findings
+
+
+def format_findings(findings):
+    return "\n\n".join(
+        f"- {item['title']}\n  事实 {item['evidence']}\n  影响 {item['impact']}\n  改法 {item['action']}"
+        for item in findings
+    )

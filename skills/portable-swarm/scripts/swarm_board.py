@@ -14,6 +14,8 @@ import stat
 import tempfile
 import time
 
+from swarm_review import build_review, format_findings, project_findings
+
 
 APPLICATION_ID = 0x53574244  # SWBD
 LOCK_TIMEOUT_SECONDS = 30
@@ -447,9 +449,16 @@ def stored_review(connection, run_id=None):
     return json.loads(saved) if saved is not None else None
 
 
-def build_run_review(connection, details, timestamp):
-    from swarm_review import build_review
+def stored_findings(connection, run_id=None, *, rows=None):
+    review = stored_review(connection, run_id)
+    if review is None:
+        return []
+    if rows is None:
+        rows = iter_events(connection, run_id=review["run_id"])
+    return project_findings(review, (event_record(*row[:5]) for row in rows))
 
+
+def build_run_review(connection, details, timestamp):
     rows = connection.execute(
         """SELECT id, sender, events.recipient, kind, text, created_at_ms,
                   acknowledged_at_ms, handoff_acknowledgements.recipient
@@ -504,6 +513,14 @@ def review_run(database, run_id=None):
         return build_run_review(connection, run_details(connection, selected), now_ms())
 
 
+def print_findings(database, run_id):
+    with open_board(database, "ro") as connection:
+        connection.execute("BEGIN")
+        findings = stored_findings(connection, run_id)
+    if findings:
+        print(format_findings(findings))
+
+
 def after_id(value):
     try:
         event_id = int(value)
@@ -551,7 +568,11 @@ def main():
     finish_parser.add_argument(
         "--require-ack", action="store_true", help="require handoff acknowledgements for a completed run"
     )
-    board_command("review", "print a run review as JSON")
+    review_parser = board_command("review", "print a run review as JSON")
+    for command in (finish_parser, review_parser):
+        command.add_argument(
+            "--findings-only", action="store_true", help="print actionable findings from a finished run"
+        )
 
     post_parser = board_command("post", "append an event and print its ID")
     post_parser.add_argument("--sender", required=True)
@@ -594,9 +615,15 @@ def main():
             print(json.dumps(current_run(args.database, args.key)))
         elif args.command == "finish":
             review = finish_run(args.database, args.run, args.outcome, require_ack=args.require_ack)
-            print(json.dumps(review))
+            if args.findings_only:
+                print_findings(args.database, review["run_id"])
+            else:
+                print(json.dumps(review))
         elif args.command == "review":
-            print(json.dumps(review_run(args.database, args.run)))
+            if args.findings_only:
+                print_findings(args.database, args.run)
+            else:
+                print(json.dumps(review_run(args.database, args.run)))
         elif args.command == "post":
             print(post(args.database, args.sender, args.recipient, args.kind, args.text, args.run))
         elif args.command == "member":

@@ -36,7 +36,7 @@ dsh --profile web --patch "$swarm_patch"
 
 `$DSH_HOME/portable-swarm`（默认 `~/.dsh/portable-swarm`）是旧版本的绑定目录。升级后可读取仍在的旧板，在下一次启用、关闭已启用模式或开始处理实际任务时迁移历史。旧文件已清理时，`status` 与 `off` 会报告历史缺口，`on` 建立本聊天的新板。只读查询不会建板。已运行的进程在按正常流程重新启动后加载新版适配器。
 
-协调者先确认并行带来的收益。新任务用用户消息的稳定键创建轮次，恢复同一任务时先读取开放轮次和待领取交接，再沿用原 `run_id`。完成后按共享 Skill 核对交付并生成复盘。在触发 `agent/turn-stopping` 的宿主中，当前输入对应的轮次仍开放时，会再提示协调者核实交付与交接并据实收尾。也可用 `/swarm review [轮次编号]` 查复盘，或在确认轮次实际结果后用 `/swarm finish [completed|failed|interrupted]` 收尾。在启用了并排入口的 profile 上，将这些命令的前缀改为 `/portable-swarm`。
+协调者先确认并行带来的收益。新任务用用户消息的稳定键创建轮次，恢复同一任务时先读取开放轮次和待领取交接，再沿用原 `run_id`。完成后按共享 Skill 核对交付并生成复盘。在触发 `agent/turn-stopping` 的宿主中，当前输入对应的轮次仍开放时，会再提示协调者核实交付与交接并据实收尾。也可用 `/swarm review [轮次编号]` 查看已经收工且有证据的协作问题，运行中或正常结束时不输出复盘，或在确认轮次实际结果后用 `/swarm finish [completed|failed|interrupted]` 收尾。在启用了并排入口的 profile 上，将这些命令的前缀改为 `/portable-swarm`。
 
 `/swarm finish` 和 `/swarm finish completed` 都要求该轮的交接已确认领取。有待领取事件时，命令会列出事件并保留开放轮次。失败或中止时选 `failed` 或 `interrupted`，复盘会保留尚未确认的交接。
 

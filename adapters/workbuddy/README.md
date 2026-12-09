@@ -22,6 +22,18 @@ WorkBuddy Code 的 `SessionStart` 和 `UserPromptSubmit` 项目 Hook 将宿主�
 
 上述新增 Hook 接线需在当前桌面版本独立验证。先前桌面运行留下了原生 `Agent` 恢复既有成员的记录，未覆盖新的 `pending`、`ack` 和 Stop Hook 联动。[原生 Agent 记录](run-notes.md)
 
+## 转派事项和回答决定
+
+回到原 WorkBuddy 聊天，发 `蜂窝转派 R5/I2 给 复核员` 或 `蜂窝答复 R5/D3 选 A`。也可用 `/swarm reassign R5/I2 复核员`、`/swarm answer R5/D3 选 A` 和 `/swarm retry R5`。协调者从任务板核对轮次、事项版本与原提问者，只处理原根聊天用户亲自提交的决定。问题和答案会显示在看板，凭据留在原有授权渠道。
+
+协调者用 `item reassign` 或 `item answer` 保存操作，再为通知申请一次 `delivery --status begin` 的投递。拿到 `claimed:true` 后，使用已登记的 Agent ID 和原生 `Agent` 的 `resume` 参数发出板、轮次、事项号和通知事件号。原生工具确认接收后用该次 `--attempt` 标记 `sent`，失败标记 `failed`。成员用 `ack --json` 确认领取并沿用原事项编号，指定验收者负责验收。项目 Hook 只在会话内补充上下文，可在下一次用户输入时提示重试；实际唤醒由协调者调用宿主。
+
+```sh
+python3 .codebuddy/skills/portable-swarm/scripts/swarm_view.py --ensure --board "$board" --chat-host workbuddy --owner
+```
+
+含 `#owner=…` 的链接仅交给有权查看私信的当前用户。多人共享时用同一命令并省略 `--owner`。
+
 ## 虚构示例
 
 ```sh

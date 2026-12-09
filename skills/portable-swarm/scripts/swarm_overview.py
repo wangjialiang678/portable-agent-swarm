@@ -172,6 +172,7 @@ STYLE = """
 /* Relay Track (交接路线) */
 .hm-relay-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.45rem; padding: 0.6rem 0.85rem; border: 1px solid var(--hm-rule-soft); border-radius: 9px; background: #ffffff; font-size: 0.85rem; color: var(--hm-ink-2); }
 .hm-leg { display: grid; grid-template-columns: 1.9rem minmax(0, 1fr) minmax(7rem, 9.5rem) minmax(0, 1fr); align-items: center; gap: 0.55rem 0.75rem; padding: 0.7rem 0.85rem; }
+.hm-leg > .direct-message { grid-column: 1 / -1; }
 .hm-leg-num { font-size: 0.78rem; font-weight: 600; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--hm-muted); text-align: center; }
 .hm-station { display: grid; gap: 0.28rem; padding: 0.56rem 0.72rem; border: 1px solid var(--hm-rule-soft); border-radius: 8px; background: #ffffff; width: 100%; transition: background-color 120ms ease, border-color 120ms ease; }
 .hm-station:hover { background: var(--hm-hover); border-color: var(--hm-rule-strong); }
@@ -693,6 +694,13 @@ function renderHumanOverview() {
 
   function hmActivityStrip(shownOutcomeIds) {
     if (!activeEv) return null;
+    const reading = !isReplay && events.findLast(event => {
+      const message = app.directedMessages.get(event.id);
+      return message?.open && message.origin === "hm-pulse";
+    });
+    const shownEvent = reading || activeEv;
+    const held = Boolean(reading && reading !== activeEv);
+    const showReceipt = showingReceipt && !held;
     const strip = el("div", undefined, "hm-activity" + (isReplay ? " is-replay" : "") + (isFresh ? " hm-just-changed" : ""));
     const top = el("div", undefined, "hm-activity-top");
     const meta = el("div", undefined, "hm-activity-meta");
@@ -703,9 +711,9 @@ function renderHumanOverview() {
     if (isReplay) {
       meta.append(el("span", "回放", "hm-replay-mark"), el("span", "第 " + (hm.replayIndex - winStart + 1) + " / " + winCount + " 步", "hm-kicker"));
     } else {
-      meta.append(el("span", "最新动态", "hm-kicker"));
+      meta.append(el("span", held ? "正在查看的动态" : "最新动态", "hm-kicker"));
     }
-    const tsNode = hmTimeEl(showingReceipt ? activeEv.acknowledgedAt : activeEv.time);
+    const tsNode = hmTimeEl(showReceipt ? shownEvent.acknowledgedAt : shownEvent.time);
     if (tsNode) meta.append(tsNode);
 
     const ctrls = el("div", undefined, "hm-replay-bar");
@@ -751,8 +759,12 @@ function renderHumanOverview() {
     }
     top.append(meta, ctrls);
     const line = el("p", undefined, "hm-activity-text");
-    line.append(hmEventNodes(activeEv, "hm-pulse", showingReceipt, shownOutcomeIds));
+    line.append(hmEventNodes(shownEvent, "hm-pulse", showReceipt, shownOutcomeIds));
     strip.append(top, line);
+    const shownAsHandoff = hm.mode === "relay" && shownEvent.kind === "handoff" && shownEvent.senderName !== shownEvent.toName;
+    if (!shownAsHandoff && shownEvent.directed && (shownEvent.canReadMessage || shownEvent.publicSummary)) {
+      strip.append(renderDirectedMessage(shownEvent, "hm-pulse", false));
+    }
     return strip;
   }
 
@@ -980,6 +992,7 @@ function renderHumanOverview() {
         if (metaText) bridge.append(el("span", metaText, metaCls));
 
         li.append(hmStation(fromM, "hm-relay-f-" + leg.id), bridge, hmStation(toM, "hm-relay-t-" + leg.id));
+        if (leg.canReadMessage || leg.publicSummary) li.append(renderDirectedMessage(leg, "hm-relay", false));
         ol.append(li);
       });
       tSec.append(ol);

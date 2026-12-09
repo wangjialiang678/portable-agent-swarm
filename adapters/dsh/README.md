@@ -42,6 +42,18 @@ dsh --profile web --patch "$swarm_patch"
 
 派单给可继续的原生成员时记录其子会话 ID。发布需要接手的事件后用宿主 `send_message` 告知子会话板、轮次和事件号，成员接手后用 `ack --json` 确认。纯模式通知只表示宿主接受了消息调用。插件重新注入时也会提示恢复开放轮次。
 
+## 转派事项和回答决定
+
+在原 DSH 根聊天发 `蜂窝转派 R5/I2 给 复核员` 或 `蜂窝答复 R5/D3 选 A`。命令对应 `/swarm reassign R5/I2 复核员`、`/swarm answer R5/D3 选 A`。并排安装时用 `/portable-swarm` 替换 `/swarm`。适配器只解释来自根聊天真实用户消息的决定。问题及答复以可展示摘要保存，凭据留在原有授权渠道。
+
+接手者和提问成员使用 DSH 原生子会话 ID。转派命令支持将本聊天内唯一匹配的成员标签解析为原生 ID。保存后，插件调用同一根聊天的 DSH 原生续跑入口，拿到宿主的消息 ID 才记为已接收。接收者用 `ack --json` 领取通知，按事项编号继续工作。唤醒不了的通知保留为待重试，可在下一回合自动尝试，或用 `/swarm retry R5` 立即尝试。需要重新核对具体状态时查任务板的 `pending`。原生入口的接收语义见官方 [DSH 子代理消息说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/subagent.md)。
+
+```sh
+python3 skills/portable-swarm/scripts/swarm_view.py --ensure --board "$board" --chat-host dsh --owner
+```
+
+含 `#owner=…` 的链接仅交给有权查看私信的当前用户。多人共享时用同一命令并省略 `--owner`。
+
 命令面向 Web 等有命令注册器的界面。headless 接受语句或斜杠文本，模型身份和登录遵循 headless profile 的 provider 设置。
 
 ```sh

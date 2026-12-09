@@ -9,8 +9,10 @@
 在协调者所在的 Codex 终端中，用下列命令启动看板。`board` 是该聊天的 SQLite 板路径。再次运行会返回同一个地址。
 
 ```sh
-python3 skills/portable-swarm/scripts/swarm_view.py --ensure --board "$board" --codex-thread "$CODEX_THREAD_ID"
+python3 skills/portable-swarm/scripts/swarm_view.py --ensure --board "$board" --chat-host codex --owner --codex-thread "$CODEX_THREAD_ID"
 ```
+
+含 `#owner=…` 的链接仅交给有权查看私信的当前用户。需给多人发链接时，运行同一命令并省略 `--owner`。
 
 页面读取本机 Codex 的线程索引和已关联子线程的近期任务事件，补出本聊天直接派出的成员。点击成员可查已记录的模型和推理档位。成员自行发布的任务、依赖和回执都保存在板上。补出的成员尚无任务说明时，页面会显示“任务说明待上报”。当前读取器依赖本机的状态库格式，宿主不提供这些数据时，页面仍可显示共享板上的成员。WorkBuddy 和 DSH 启动通用看板时省略 `--codex-thread`。
 
@@ -33,6 +35,16 @@ fi
 启用状态随当前根聊天延续。用 `init --host codex --chat "$CODEX_THREAD_ID"` 找回板，再按任务键开启或恢复轮次。每轮独立验收后用 `finish "$board" --run ID --outcome completed --require-ack --findings-only` 保存内部记录。有经核实的协作问题时，在聊天简述证据、影响和改法。正常收尾只交付任务结果。协调者发布模式事件并记录任务板路径，给已派成员发宿主消息，在新成员简报中附上模式、任务板地址、相关事件和验收要求。关闭时发布 `swarm=off` 并通知成员。重新启用前，后续任务继续遵循该聊天适用的默认派单规则。
 
 可选的 [Stop 收尾提醒](stop-review.md) 可以在与当前宿主回合精确绑定的开放轮次结束时提示协调者。提醒只针对未关闭的轮次。历史问题可用 `review "$board" --run ID --findings-only` 查看。排查时省略 `--findings-only` 可读完整诊断。
+
+## 转派事项和回答决定
+
+在原 Codex 聊天说 `蜂窝转派 R5/I2 给 复核员`，或从看板复制答复前缀后发 `蜂窝答复 R5/D3 选 A`。当前聊天尚未加载 Skill 时，从技能菜单选择 `portable-swarm` 并一同提交操作。协调者用该根聊天的板定位编号，从 `items` 或 `decisions` 核对当前版本与成员。只把真实用户在该聊天里的回答记为决定。问题和答案是看板可见摘要，凭据留在原有授权渠道。
+
+1. 在同一轮用 `item reassign` 按版本转派，或用 `item answer --decision D` 写入答复。答复的通知按记录投递给原提问者。保留返回的 `notification_id`；重复请求沿用原编号及 `--request-id`。
+2. 用 `pending` 查询通知，按已登记的 Codex 原生目标 ID 投递。执行 `delivery --event E --recipient MEMBER --status begin` 并保存返回的 `delivery_attempt`，只在 `claimed:true` 时调用宿主。用原生成员消息投递给运行中的代理，用 `followup_task` 唤醒已完成代理。消息附板、轮次、事项号和通知事件号，由接收者按号读取。
+3. 原生接口确认接收后，以同一轮、事件、成员和 `--attempt N` 标记 `delivery --status sent`。失败标记 `failed`，保留待重试通知。成员用 `ack --json` 领取，只有 `claimed:true` 才执行。已在处理的原事项沿用其记录。验收由指定验收者在交付后完成。
+
+只读面板和板 CLI 可以定位、记录和排队，真正唤醒发生在原 Codex 聊天中的宿主调用。当前回合没有可用原生入口时，向用户报告待投递事件号。会话恢复后可说“重试 R5 的事项通知”。
 
 ## Command compatibility
 

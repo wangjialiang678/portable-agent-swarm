@@ -14,6 +14,7 @@ import stat
 import tempfile
 import time
 
+import swarm_items
 from swarm_review import build_review, format_findings, project_findings
 
 
@@ -88,7 +89,7 @@ def create_base(connection):
     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
 
 
-def upgrade(connection):
+def upgrade_runs(connection):
     if has_runs(connection):
         return
     connection.execute(
@@ -113,6 +114,23 @@ def upgrade(connection):
             acknowledged_at_ms INTEGER NOT NULL
         )"""
     )
+
+
+def upgrade(connection):
+    upgrade_runs(connection)
+    swarm_items.upgrade(connection)
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS message_summaries (
+            event_id INTEGER PRIMARY KEY REFERENCES events(id),
+            summary TEXT NOT NULL
+        )"""
+    )
+
+
+def has_message_summaries(connection):
+    return connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'message_summaries'"
+    ).fetchone() is not None
 
 
 @contextmanager
@@ -144,6 +162,10 @@ def copy_previous_board(connection, previous):
                 "events": (*EVENT_COLUMNS, "run_id", "created_at_ms"),
                 "handoff_acknowledgements": ("event_id", "recipient", "acknowledged_at_ms"),
             }
+            if swarm_items.has_items(source):
+                tables.update(swarm_items.TABLES)
+            if has_message_summaries(source):
+                tables["message_summaries"] = ("event_id", "summary")
             for table, columns in tables.items():
                 names = ", ".join(columns)
                 values = ", ".join("?" for _ in columns)
@@ -302,7 +324,13 @@ def insert_event(connection, sender, recipient, kind, message, run_id):
     return cursor.lastrowid
 
 
-def post(database, sender, recipient, kind, message, run_id=None):
+def post(database, sender, recipient, kind, message, run_id=None, *, summary=None):
+    if summary is not None:
+        if kind not in {"handoff", "message"}:
+            raise ValueError("--summary requires a directed handoff or message")
+        if not summary.strip():
+            raise ValueError("--summary must be nonempty")
+        target_name(recipient)
     if kind == "handoff":
         target_name(recipient)
         recipient = recipient.strip()
@@ -311,7 +339,10 @@ def post(database, sender, recipient, kind, message, run_id=None):
         if kind == "mode":
             selected = None
         require_open_run(connection, selected)
-        return insert_event(connection, sender, recipient, kind, message, selected)
+        event_id = insert_event(connection, sender, recipient, kind, message, selected)
+        if summary is not None:
+            connection.execute("INSERT INTO message_summaries VALUES (?, ?)", (event_id, summary))
+        return event_id
 
 
 def latest_display_name(connection, name):
@@ -381,9 +412,64 @@ def read(database, after, run_id=None, *, legacy=False):
             print(json.dumps(event_record(*event[:5])))
 
 
+def owner_message_summaries(connection, run_id=None, event_id=None):
+    """Read directed-message summaries for a caller that has authorized the board owner."""
+    selected = resolve_run(connection, run_id)
+    if not has_message_summaries(connection):
+        return []
+    columns = ("event_id", "run_id", "sender", "to", "kind", "summary")
+    rows = connection.execute(
+        """SELECT events.id, events.run_id, sender, recipient, kind, summary
+           FROM message_summaries JOIN events ON events.id = message_summaries.event_id
+           WHERE events.run_id IS ? AND (? IS NULL OR events.id = ?) ORDER BY events.id""",
+        (selected, event_id, event_id),
+    )
+    return [dict(zip(columns, row)) for row in rows]
+
+
+def public_items(connection, run_id=None):
+    return swarm_items.public_items(connection, resolve_run(connection, run_id))
+
+
+def item_notice_metadata(connection, run_id=None):
+    return swarm_items.notice_metadata(connection, resolve_run(connection, run_id))
+
+
+def mutate_item(database, run_id, action, *, actor=None, item_id=None, version=None,
+                title=None, assignee=None, reviewer=None, summary=None, message=None,
+                decision_id=None, request_id=None):
+    if action not in swarm_items.ACTIONS or run_id is None:
+        raise ValueError("item actions require a valid action and explicit run")
+    if actor is None and action == "answer":
+        actor = "user"
+    if actor is None:
+        raise ValueError("an actor is required")
+    actor = target_name(actor)
+    if action in {"create", "reassign"}:
+        if assignee is None:
+            raise ValueError("an assignee is required")
+        assignee = target_name(assignee)
+    if action == "create":
+        reviewer = target_name(reviewer) if reviewer is not None else actor
+    elif item_id is None or version is None:
+        raise ValueError("an item ID and expected version are required")
+    if action == "answer" and decision_id is None:
+        raise ValueError("a decision ID is required")
+    with write_board(database) as connection:
+        selected = resolve_run(connection, run_id)
+        require_open_run(connection, selected)
+        return swarm_items.mutate(
+            connection, selected, action, actor, now_ms(), item_id=item_id, version=version,
+            title=title, assignee=assignee, reviewer=reviewer, summary=summary, message=message,
+            decision_id=decision_id, request_id=request_id,
+        )
+
+
 def iter_pending(connection, run_id=None, recipient=None):
     selected = resolve_run(connection, run_id)
     recipient = target_name(recipient) if recipient is not None else None
+    notices = swarm_items.notice_metadata(connection, selected)
+    closed = selected is not None and run_details(connection, selected)["finished_at_ms"] is not None
     if has_runs(connection):
         rows = connection.execute(
             """SELECT id, sender, events.recipient, kind, text FROM events
@@ -401,8 +487,13 @@ def iter_pending(connection, run_id=None, recipient=None):
             name = target_name(row[2])
         except ValueError:
             continue
-        if recipient is None or recipient == name:
+        if recipient is not None and recipient != name:
+            continue
+        notice = notices.get(row[0])
+        if notice is None:
             yield event_record(*row)
+        elif not notice["canceled"] and not closed:
+            yield {**event_record(*row), **notice}
 
 
 def acknowledge(database, event_id, recipient, run_id=None):
@@ -422,12 +513,24 @@ def acknowledge(database, event_id, recipient, run_id=None):
         ).fetchone()
         if not existing:
             require_open_run(connection, selected)
-            connection.execute(
-                """INSERT INTO handoff_acknowledgements (event_id, recipient, acknowledged_at_ms)
-                   VALUES (?, ?, ?)""",
-                (event_id, name, now_ms()),
-            )
+            notice = swarm_items.get_notice(connection, event_id)
+            if notice is None:
+                swarm_items.acknowledge_event(connection, event_id, name, now_ms())
+            else:
+                swarm_items.acknowledge_notice(connection, selected, notice, name, now_ms())
         return {"event_id": event_id, "claimed": existing is None}
+
+
+def record_delivery(database, run_id, event_id, recipient, status, attempt=None):
+    if run_id is None or status not in {"begin", "sent", "failed"}:
+        raise ValueError("delivery requires an explicit run and a valid status")
+    if (status == "begin") == (attempt is not None):
+        raise ValueError("--attempt is required for sent or failed and omitted for begin")
+    name = target_name(recipient)
+    with write_board(database) as connection:
+        selected = resolve_run(connection, run_id)
+        require_open_run(connection, selected)
+        return swarm_items.delivery(connection, selected, event_id, name, status, attempt, now_ms())
 
 
 def handoff_acknowledgements(connection, run_id=None):
@@ -459,6 +562,7 @@ def stored_findings(connection, run_id=None, *, rows=None):
 
 
 def build_run_review(connection, details, timestamp):
+    notices = swarm_items.notice_metadata(connection, details["run_id"])
     rows = connection.execute(
         """SELECT id, sender, events.recipient, kind, text, created_at_ms,
                   acknowledged_at_ms, handoff_acknowledgements.recipient
@@ -473,7 +577,7 @@ def build_run_review(connection, details, timestamp):
             "acknowledged_at_ms": row[6],
             "acknowledged_by": row[7],
         }
-        for row in rows
+        for row in rows if not notices.get(row[0], {}).get("canceled")
     ]
     return build_review(round_row=details, events=events, now=timestamp)
 
@@ -486,6 +590,10 @@ def finish_run(database, run_id=None, outcome="completed", *, require_ack=False)
         saved = stored_review(connection, selected)
         if saved is not None:
             return saved
+        if outcome == "completed":
+            blockers = swarm_items.completion_blockers(connection, selected)
+            if blockers:
+                raise ValueError(f"run {selected} cannot be completed ({'; '.join(blockers)})")
         if require_ack and outcome == "completed":
             pending = [f"#{event['id']} ({event['to']})" for event in iter_pending(connection, selected)]
             if pending:
@@ -538,6 +646,39 @@ def positive_id(value):
     return number
 
 
+def add_item_commands(commands):
+    item_parser = commands.add_parser("item", help="record a versioned work-item action")
+    actions = item_parser.add_subparsers(dest="action", required=True)
+    descriptions = {
+        "create": "open an item with an assignee and reviewer",
+        "reassign": "assign the item to a different member",
+        "claim": "claim the current assignment",
+        "deliver": "deliver work to the reviewer",
+        "return": "return delivered work for changes",
+        "accept": "accept delivered work",
+        "ask": "request an explicit user decision",
+        "answer": "record a user decision and notify the requester",
+    }
+    for action in swarm_items.ACTIONS:
+        action_parser = actions.add_parser(action, help=descriptions[action])
+        action_parser.add_argument("database", type=Path, metavar="DB")
+        action_parser.add_argument("--run", required=True, type=positive_id, metavar="ID")
+        action_parser.add_argument("--actor", required=action != "answer", help="board member name")
+        action_parser.add_argument("--summary", required=action in {"ask", "answer"}, help="public text")
+        action_parser.add_argument("--message", help="targeted private message body")
+        action_parser.add_argument("--request-id", help="reuse with identical parameters to retry safely")
+        if action == "create":
+            action_parser.add_argument("--title", required=True)
+            action_parser.add_argument("--reviewer", help="reviewer name, defaults to the creator")
+        else:
+            action_parser.add_argument("--item", dest="item_id", required=True, type=positive_id, metavar="ID")
+            action_parser.add_argument("--version", required=True, type=positive_id, help="expected item version")
+        if action in {"create", "reassign"}:
+            action_parser.add_argument("--assignee", required=True)
+        if action == "answer":
+            action_parser.add_argument("--decision", dest="decision_id", required=True, type=positive_id, metavar="ID")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -579,6 +720,7 @@ def main():
     post_parser.add_argument("--to", dest="recipient", required=True)
     post_parser.add_argument("--kind", required=True)
     post_parser.add_argument("--text", required=True)
+    post_parser.add_argument("--summary", help="owner-only summary for a directed handoff or message")
 
     member_parser = board_command("member", "record a member snapshot and print its ID")
     member_parser.add_argument("--name", required=True)
@@ -602,6 +744,18 @@ def main():
     ack_parser.add_argument("--event", required=True, type=positive_id, metavar="ID")
     ack_parser.add_argument("--recipient", required=True)
     ack_parser.add_argument("--json", action="store_true", help="report whether this call acknowledged it first")
+    summaries_parser = board_command("message-summaries", "list owner-only directed-message summaries as JSON")
+    summaries_parser.add_argument("--event", type=positive_id, metavar="ID")
+
+    add_item_commands(commands)
+    board_command("items", "list public items and their timelines as JSON")
+    decisions_parser = board_command("decisions", "list a run's public decisions as JSON")
+    decisions_parser.add_argument("--decision", type=positive_id, metavar="ID")
+    delivery_parser = board_command("delivery", "reserve or acknowledge host delivery of an item notification")
+    delivery_parser.add_argument("--event", required=True, type=positive_id, metavar="ID")
+    delivery_parser.add_argument("--recipient", required=True)
+    delivery_parser.add_argument("--status", required=True, choices=("begin", "sent", "failed"))
+    delivery_parser.add_argument("--attempt", type=positive_id, metavar="N")
 
     args = parser.parse_args()
     try:
@@ -625,7 +779,7 @@ def main():
             else:
                 print(json.dumps(review_run(args.database, args.run)))
         elif args.command == "post":
-            print(post(args.database, args.sender, args.recipient, args.kind, args.text, args.run))
+            print(post(args.database, args.sender, args.recipient, args.kind, args.text, args.run, summary=args.summary))
         elif args.command == "member":
             print(record_member(
                 args.database, args.name, args.role, args.task, args.state, args.dependency, args.run,
@@ -638,9 +792,31 @@ def main():
                 connection.execute("BEGIN")
                 for event in iter_pending(connection, args.run, args.recipient):
                     print(json.dumps(event))
-        else:
+        elif args.command == "ack":
             result = acknowledge(args.database, args.event, args.recipient, args.run)
             print(json.dumps(result) if args.json else result["event_id"])
+        elif args.command == "message-summaries":
+            with open_board(args.database, "ro") as connection:
+                connection.execute("BEGIN")
+                print(json.dumps(owner_message_summaries(connection, args.run, args.event)))
+        elif args.command == "item":
+            options = vars(args).copy()
+            for name in ("command", "database", "run", "action"):
+                del options[name]
+            print(json.dumps(mutate_item(args.database, args.run, args.action, **options)))
+        elif args.command in {"items", "decisions"}:
+            with open_board(args.database, "ro") as connection:
+                connection.execute("BEGIN")
+                selected = resolve_run(connection, args.run)
+                if args.command == "items":
+                    result = swarm_items.public_items(connection, selected)
+                else:
+                    result = swarm_items.public_decisions(connection, selected, args.decision)
+                print(json.dumps(result))
+        elif args.command == "delivery":
+            print(json.dumps(record_delivery(
+                args.database, args.run, args.event, args.recipient, args.status, args.attempt,
+            )))
     except (OSError, ValueError, sqlite3.Error) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 

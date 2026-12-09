@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { itemCommand, itemHelp, naturalItemCommand, operateOnItem, relayItemNotices } from './items.mjs'
 
 export const name = 'portable-swarm'
 export const inject = ['agents', 'subagents']
@@ -28,6 +29,8 @@ const outcomeLabels = { completed: '已完成', failed: '以失败结束', inter
 
 function commandInput(input) {
   const text = input.trim()
+  const item = itemCommand(text)
+  if (item) return item
   if (text === 'status' || text === 'help' || text === 'off') return { action: text }
   const recap = /^(finish|review)(?:\s+(.*))?$/su.exec(text)
   if (recap) return { action: recap[1], argument: recap[2] }
@@ -40,6 +43,8 @@ function explicitIntent(input, slashCommand) {
   if (text === slashCommand || (text.startsWith(slashCommand) && /\s/u.test(text[slashCommand.length]))) {
     return commandInput(text.slice(slashCommand.length))
   }
+  const item = naturalItemCommand(text)
+  if (item) return item
   if (disable.test(text)) return { action: 'off' }
   const match = enable.exec(text)
   if (match === null) return undefined
@@ -75,6 +80,7 @@ async function boardMode(board) {
     })
   })
   let mode
+  let itemEvents = false
   const members = new Map()
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
   await Promise.all([exited, (async () => {
@@ -84,6 +90,7 @@ async function boardMode(board) {
           && (entry.text === 'swarm=on' || entry.text === 'swarm=off')) {
         mode = { active: entry.text === 'swarm=on', eventId: entry.id }
       }
+      if (entry.kind === 'item') itemEvents = true
       if (entry.kind === 'member') {
         try {
           const member = JSON.parse(entry.text)
@@ -94,7 +101,7 @@ async function boardMode(board) {
       }
     }
   })()])
-  return { ...mode, members }
+  return { ...mode, members, itemEvents }
 }
 
 function legacyStatePath(stateRoot, sessionId) {
@@ -182,20 +189,39 @@ function modelContext(state, isMember, note, singleTurn, taskKey, current) {
   const round = current && current.finished_at_ms == null
     ? ` 未收尾轮次 ${current.run_id}（键 ${current.key}）。继续既有任务时复用该轮，先检查 pending 并按宿主机制补发。`
     : ''
+  const itemInstructions = isMember
+    ? '事项通知先看自己的 pending 和事件编号，再用 ack --json 确认。需要用户决定时在板上 ask，向领队原生发送轮次和决定编号。'
+    : '事项用看板的 item 协议。登记 DSH 原生子会话 ID 作为事项接手者与提问者身份。适配器代发事项转派及答复通知；向用户报宿主接收、成员领取或待重试的实际状态。用户决定须来自当前根聊天的真实用户输入。'
   const instruction = isMember
     ? '你是成员。按简报的 run_id 和职责工作，用原生消息与任务板记录交接，按事件 ID 确认接手。'
     : `按 portable-swarm Skill 先估算并行收益。真正的新任务用 start ${taskKey ? `及该任务键 ${taskKey}` : '及新的稳定任务键'} 单开一轮，恢复任务沿用原 run_id。给原生子代理传板、run_id 和职责。核实交付后用 finish --outcome completed --require-ack --findings-only 收尾，仍有待领取交接则先补发。失败或中止分别用 failed 或 interrupted，保留欠项。只在命令返回协作问题时于聊天报告事实、影响和改法。纯状态或模式指令不建轮。`
-  return `蜂窝模式。从本会话的持久状态恢复 ${statusText(state)}。通用任务板脚本 ${boardScript}。${round} ${instruction}${notice}`
+  return `蜂窝模式。从本会话的持久状态恢复 ${statusText(state)}。通用任务板脚本 ${boardScript}。${round} ${instruction} ${itemInstructions}${notice}`
 }
 
 export function apply(ctx, config = {}) {
   const commandName = config.commandName === 'portable-swarm' ? 'portable-swarm' : 'swarm'
   const slashCommand = `/${commandName}`
-  const helpText = `${slashCommand} [on] [任务] · ${slashCommand} status · ${slashCommand} off · ${slashCommand} review [轮次编号] · ${slashCommand} finish [completed|failed|interrupted]`
+  const helpText = `${slashCommand} [on] [任务] · ${slashCommand} status · ${slashCommand} off · ${slashCommand} review [轮次编号] · ${slashCommand} finish [completed|failed|interrupted] · ${itemHelp(slashCommand)}`
   const stateRoot = resolve(process.env.DSH_HOME || join(homedir(), '.dsh'), 'portable-swarm')
+  const itemActions = new Set(['answer', 'reassign', 'retry', 'item-help'])
   const transitions = new Map()
   const singleTasks = new WeakMap()
   const turnChecks = new WeakMap()
+  const itemRequests = new WeakMap()
+  const relayChecks = new WeakMap()
+
+  function itemOperation(agent, state, intent, signal) {
+    return operateOnItem({ ctx, agent, state, intent, callBoard, signal, slashCommand })
+  }
+
+  function relayForTurn(agent, state, turn, runId, signal) {
+    let check = relayChecks.get(agent.session)
+    if (!check || check.turn !== turn) {
+      check = { turn, tried: new Set() }
+      relayChecks.set(agent.session, check)
+    }
+    return relayItemNotices({ ctx, agent, board: state.board, callBoard, signal, runId, tried: check.tried })
+  }
 
   async function changeMode(agent, action, signal) {
     const update = (transitions.get(agent.id) ?? Promise.resolve()).catch(() => {}).then(async () => {
@@ -242,14 +268,18 @@ export function apply(ctx, config = {}) {
   ctx.inject(['commands'], commandCtx => {
     commandCtx.commands.register({
       name: commandName,
-      description: '启用或关闭本对话的蜂窝模式',
-      input: { hint: 'on [任务] | off | status | review [轮次编号] | finish [结果]' },
+      description: '管理本对话的蜂窝模式、事项和用户决定',
+      input: { hint: 'on [任务] | off | status | review [轮次] | finish [结果] | reassign R…/I… 成员 | answer R…/D… 答复 | retry R…' },
       async handler({ agent, rawInput, signal }) {
         if (agent.session.header.parentSession) return { kind: 'error', text: `请在协调员所在的根对话操作 ${slashCommand}。` }
         const intent = commandInput(rawInput)
         const { action, task } = intent
         if (action === 'help') return { kind: 'success', text: helpText }
         try {
+          if (itemActions.has(action)) {
+            const state = await readState(stateRoot, agent.id)
+            return { kind: 'success', text: await itemOperation(agent, state, intent, signal) }
+          }
           if (action === 'status' || action === 'review' || action === 'finish') {
             const state = await readState(stateRoot, agent.id)
             const text = action === 'status' ? statusText(state) : await roundCommand(state, intent)
@@ -289,6 +319,15 @@ export function apply(ctx, config = {}) {
         const instruction = result ? `向用户简短转述以下结果。\n${result}` : '命令已执行。返回空文本。'
         return { ...decision, messages: [...decision.messages, message(instruction)] }
       }
+      if (itemActions.has(intent?.action)) {
+        let request = itemRequests.get(agent.session)
+        if (request?.id !== human.id) {
+          request = { id: human.id, result: itemOperation(agent, state, intent, signal) }
+          itemRequests.set(agent.session, request)
+        }
+        const result = await request.result
+        return { ...decision, messages: [...decision.messages, message(`用户的事项操作已处理。请转述以下结果。\n${result}`)] }
+      }
       const singleTurn = singleTasks.get(agent.session) === true
       if (!parentId && human && state.active && state.legacy && !singleTurn) {
         state = await persistentState(state, agent.id)
@@ -297,6 +336,10 @@ export function apply(ctx, config = {}) {
       const current = !parentId && state.active && !singleTurn && !state.legacy
         ? JSON.parse(await callBoard(['current', state.board]))
         : null
+      if (state.itemEvents && current?.finished_at_ms === null) {
+        const delivery = await relayForTurn(agent, state, turn, current.run_id, signal)
+        notice = [notice, delivery].filter(Boolean).join('。')
+      }
       const taskKey = human?.id && `dsh:${human.id}`
       if (!parentId && state.active && !singleTurn && taskKey && (!intent || intent.task)) {
         const previous = turnChecks.get(agent.session)
@@ -326,11 +369,12 @@ export function apply(ctx, config = {}) {
       if (!state.active || state.legacy) return
       const current = JSON.parse(await callBoard(['current', state.board, '--key', check.taskKey]))
       if (!current || current.finished_at_ms !== null || signal.aborted) return
+      const delivery = state.itemEvents ? await relayForTurn(agent, state, turn, current.run_id, signal) : ''
       const pending = await callBoard(['pending', state.board, '--run', String(current.run_id)])
       if (signal.aborted) return
       check.reminded = true
       const handoff = pending ? '先检查 pending 并通过宿主补发仍需处理的交接。' : ''
-      agent.steer(message(`蜂窝板 ${state.board} 的轮次 ${current.run_id} 仍开放。${handoff}核实交付和实际结果。正常完成用 finish --outcome completed --require-ack --findings-only。失败或中止用 failed 或 interrupted 保留欠项。只在命令有输出时报告可改进的协作问题。仍依赖外部输入时保留轮次并说明。`))
+      agent.steer(message(`蜂窝板 ${state.board} 的轮次 ${current.run_id} 仍开放。${handoff}${delivery ? `本轮事项通知结果 ${delivery}。` : ''}核实交付和实际结果。正常完成用 finish --outcome completed --require-ack --findings-only。失败或中止用 failed 或 interrupted 保留欠项。只在命令有输出时报告可改进的协作问题。仍依赖外部输入时保留轮次并说明。`))
     } catch (error) {
       if (signal.aborted) return
       check.reminded = true

@@ -22,6 +22,7 @@ from swarm_codex import codex_thread_id
 ENABLED = """(SELECT text FROM events
               WHERE run_id IS NULL AND kind = 'mode' ORDER BY id DESC LIMIT 1) = 'swarm=on'"""
 INPUT_LIMIT = 1024 * 1024
+ITEM_PROMPT = re.compile(r"^蜂窝(?:答复|转派)\s+R[1-9]\d*/[DI][1-9]\d*\s+")
 
 
 @contextmanager
@@ -87,14 +88,18 @@ def hook_output(payload):
                 f"{shlex.quote(sys.executable)} {shlex.quote(str(SCRIPT))}"
                 f" arm --run <run-id> --turn {turn_id}"
             )
-            return {"hookSpecificOutput": {
-                "hookEventName": event,
-                "additionalContext": (
-                    "如果这个 Codex 回合开始或恢复了便携蜂群任务，取得对应 run ID 后，执行以下命令绑定收尾提醒。"
-                    "将 <run-id> 替换为实际 ID："
-                    f"{command}。正常收尾仍由协调者调用 finish。"
-                ),
-            }}
+            context = (
+                "如果这个 Codex 回合开始或恢复了便携蜂群任务，取得对应 run ID 后，执行以下命令绑定收尾提醒。"
+                "将 <run-id> 替换为实际 ID："
+                f"{command}。正常收尾仍由协调者调用 finish。"
+            )
+            prompt = payload.get("prompt")
+            if isinstance(prompt, str) and ITEM_PROMPT.match(prompt.strip()):
+                context += (
+                    "用户提交了事项操作。核对本根聊天的板、指定轮次和编号，"
+                    "沿用现有事项。从 portable-swarm 读取操作契约，并用本聊天的原生成员工具投递。"
+                )
+            return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": context}}
 
         unreminded = f"""turn_id = ? AND reminded = 0 AND {ENABLED}
                          AND run_id IN (SELECT run_id FROM runs WHERE finished_at_ms IS NULL)"""

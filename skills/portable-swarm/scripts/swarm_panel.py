@@ -2,6 +2,7 @@
 
 from swarm_orca import STYLE as ORCA_STYLE
 from swarm_overview import SCRIPT as OVERVIEW_SCRIPT, STYLE as OVERVIEW_STYLE
+from swarm_relay import SCRIPT as RELAY_SCRIPT, STYLE as RELAY_STYLE
 
 STYLE = """
 :root {
@@ -800,14 +801,54 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
   line-height: 1.48;
 }
 
-.event-body.private-placeholder {
-  color: var(--ink-muted);
-  font-size: 0.82rem;
-  font-style: normal;
-  display: inline-flex;
+.direct-message {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  color: var(--ink-secondary);
+  font-size: 0.85rem;
+}
+
+.direct-message-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.direct-message-toolbar {
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.4rem;
+}
+
+.direct-message-expanded {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.direct-message-body {
+  margin: 0;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--border);
+  font: inherit;
+  line-height: 1.4em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+.direct-message-body[data-preview] {
+  max-height: 14em;
+  overflow: hidden;
+}
+
+.direct-message-more {
+  justify-self: start;
 }
 
 /* Members Table View */
@@ -916,157 +957,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
   white-space: nowrap;
 }
 
-/* Graph View */
-.graph-canvas-wrap {
-  width: 100%;
-  overflow-x: auto;
-  background:
-    radial-gradient(#e2e8f0 1px, transparent 1px),
-    var(--surface-subtle);
-  background-size: 18px 18px;
-  border-bottom: 1px solid var(--border);
-  padding: 0.9rem;
-}
-
-.graph-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-width: 100%;
-}
-
-.graph-edge-path {
-  fill: none;
-  stroke: #8596ab;
-  stroke-width: 1.75;
-  transition: stroke 140ms ease, stroke-width 140ms ease, opacity 140ms ease;
-}
-
-.graph-edge.is-related .graph-edge-path {
-  stroke: var(--accent);
-  stroke-width: 2.4;
-}
-
-.graph-edge.is-dim .graph-edge-path {
-  opacity: 0.28;
-}
-
-.graph-arrow-default {
-  fill: #64748b;
-}
-
-.graph-arrow-active {
-  fill: #1d4ed8;
-}
-
-.graph-node {
-  cursor: pointer;
-}
-
-.graph-node-bg {
-  fill: #ffffff;
-  stroke: #cbd5e1;
-  stroke-width: 1.25;
-  transition: stroke 140ms ease, fill 140ms ease;
-}
-
-.graph-node:hover .graph-node-bg {
-  stroke: #64748b;
-  fill: #f8fafc;
-}
-
-.graph-node.is-selected .graph-node-bg {
-  fill: #eff6ff;
-  stroke: #1d4ed8;
-  stroke-width: 2.25;
-}
-
-.graph-node:focus-visible .graph-node-bg {
-  stroke: #1d4ed8;
-  stroke-width: 2.5;
-}
-
-.graph-node-bar.active { fill: #1d4ed8; }
-.graph-node-bar.waiting { fill: #b45309; }
-.graph-node-bar.complete { fill: #047857; }
-.graph-node-bar.blocked { fill: #b91c1c; }
-.graph-node-bar.unknown { fill: #64748b; }
-
-.graph-node-name {
-  fill: #0f172a;
-  font-size: 13px;
-  font-weight: 700;
-  font-family: var(--font-sans);
-}
-
-.graph-node.is-selected .graph-node-name {
-  fill: #1d4ed8;
-}
-
-.graph-node-sub {
-  fill: #64748b;
-  font-size: 11px;
-  font-family: var(--font-sans);
-}
-
-.graph-node-task {
-  fill: var(--ink-secondary);
-  font-size: 11px;
-  font-family: var(--font-sans);
-}
-
-.graph-note {
-  padding: 0.65rem 1.05rem;
-  font-size: 0.82rem;
-  color: var(--ink-muted);
-  background: var(--surface);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem 0.9rem;
-}
-
-.graph-lists {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.ledger-list {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.ledger-item {
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.68rem 0.8rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
-  overflow-wrap: anywhere;
-}
-
-.ledger-item-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem 0.6rem;
-}
-
-.ledger-item-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.55rem;
-  font-size: 0.78rem;
-  color: var(--ink-muted);
-}
-
 /* Collaboration improvements */
 .improvement-list {
   list-style: none;
@@ -1105,6 +995,53 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
 
 .improvement-detail dd {
   white-space: pre-wrap;
+}
+
+/* Decisions awaiting a chat reply */
+.user-decisions .panel-head {
+  background: var(--surface);
+}
+
+.user-decisions .panel-body {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.user-decision-list {
+  list-style: none;
+  padding: 0;
+}
+
+.user-decision {
+  display: grid;
+  gap: 0.4rem;
+  padding-block: 0.8rem;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.user-decision:last-child { padding-bottom: 0; }
+
+.user-decision h3 {
+  font-size: 0.98rem;
+  white-space: pre-wrap;
+}
+
+.decision-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.decision-token {
+  padding: 0.28rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font: 0.82rem var(--font-mono);
+  width: min(100%, 22rem);
 }
 
 /* Inspector Drawer */
@@ -1281,9 +1218,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
     position: static;
     max-height: none;
   }
-  .graph-lists {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 48rem) {
@@ -1410,18 +1344,18 @@ button:focus-visible, select:focus-visible, summary:focus-visible, [tabindex]:fo
   .event-item {
     padding: 0.65rem 0.82rem;
   }
-  .graph-svg.is-wide {
-    min-width: 34rem;
-  }
 }
-""" + OVERVIEW_STYLE + ORCA_STYLE
+""" + OVERVIEW_STYLE + ORCA_STYLE + RELAY_STYLE
 
 
 SCRIPT = r"""
 (() => {
   "use strict";
 
-  const SVG_NS = "http://www.w3.org/2000/svg";
+  const HANDOFF_KINDS = new Set(["handoff", "ready", "check"]);
+  const MESSAGE_PREVIEW_LINES = 10;
+  const CHAT_HOST_LABELS = { codex: "Codex", workbuddy: "WorkBuddy", dsh: "DSH" };
+  const CODEX_CHAT_URL = /^codex:\/\/threads\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const STATE_ORDER = ["active", "waiting", "complete", "blocked", "unknown"];
   const STATE_LABELS = {
     active: "进行中",
@@ -1447,6 +1381,7 @@ SCRIPT = r"""
     member: "成员状态",
     ready: "交付",
     task: "任务",
+    item: "事项",
     assign: "分派",
     message: "消息",
     check: "验收",
@@ -1471,6 +1406,7 @@ SCRIPT = r"""
 
   const urlParams = new URLSearchParams(location.search);
   const authToken = urlParams.get("token") || "";
+  const ownerToken = new URLSearchParams(location.hash.slice(1)).get("owner") || "";
   const initialRunParam = (urlParams.get("run") || "").trim();
 
   const app = {
@@ -1492,6 +1428,8 @@ SCRIPT = r"""
     requestSeq: 0,
     timerId: null,
     controller: null,
+    directedMessages: new Map(),
+    messageMeasureFrame: null,
   };
 
   const runMetaNode = document.getElementById("run-meta");
@@ -1512,17 +1450,6 @@ SCRIPT = r"""
     const node = document.createElement(tag);
     if (text !== undefined && text !== null) node.textContent = String(text);
     if (className) node.className = className;
-    return node;
-  }
-
-  function svgEl(tag, attrs, text) {
-    const node = document.createElementNS(SVG_NS, tag);
-    if (attrs) {
-      for (const [key, value] of Object.entries(attrs)) {
-        if (value !== undefined && value !== null) node.setAttribute(key, String(value));
-      }
-    }
-    if (text !== undefined && text !== null) node.textContent = String(text);
     return node;
   }
 
@@ -1653,25 +1580,13 @@ SCRIPT = r"""
     return publicBroadcastText(recent)?.trim() ? recent : null;
   }
 
-  function truncateLabel(text, maxUnits) {
-    const str = String(text || "");
-    let units = 0;
-    let out = "";
-    for (const ch of str) {
-      const w = ch.charCodeAt(0) > 127 ? 1.8 : 1;
-      if (units + w > maxUnits) return out + "…";
-      out += ch;
-      units += w;
-    }
-    return out;
-  }
-
   function normalizeSnapshot(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
     const rawMembers = Array.isArray(src.members) ? src.members : [];
     const rawEvents = Array.isArray(src.events) ? src.events : [];
     const rawRuns = Array.isArray(src.runs) ? src.runs : [];
     const runId = src.run_id !== undefined && src.run_id !== null ? String(src.run_id) : null;
+    const owner = Boolean(ownerToken && src.owner === true);
 
     const runs = rawRuns
       .filter(r => r && typeof r === "object" && r.run_id !== undefined && r.run_id !== null)
@@ -1685,6 +1600,9 @@ SCRIPT = r"""
     const currentRun = runs.find(r => r.run_id === runId) || null;
     const historical = Boolean(currentRun && currentRun !== runs[0]);
     const recordingOnly = historical || Boolean(currentRun && runOutcomeMeta(currentRun).cls !== "running");
+    const chatHost = Object.hasOwn(CHAT_HOST_LABELS, src.chat?.host) ? src.chat.host : null;
+    const chatUrl = chatHost === "codex" && typeof src.chat.url === "string" && CODEX_CHAT_URL.test(src.chat.url)
+      ? src.chat.url : null;
     const findings = currentRun && currentRun.finished_at_ms !== null && Array.isArray(src.findings)
       ? src.findings.map(item => ({
         title: displayText(item?.title),
@@ -1765,7 +1683,21 @@ SCRIPT = r"""
       });
     }
 
+    const items = [];
+    for (const item of Array.isArray(src.items) ? src.items : []) {
+      if (!item || !currentRun || String(item.run_id) !== runId || !Number.isSafeInteger(item.id)) continue;
+      const assignee = eventActor(item.assignee);
+      const reviewer = eventActor(item.reviewer);
+      const timeline = (Array.isArray(item.timeline) ? item.timeline : []).map(record => ({
+        ...record,
+        actor: record.action === "answer" ? record.actor : eventActor(record.actor),
+        assignee: eventActor(record.assignee),
+      }));
+      items.push({ ...item, assignee, reviewer, accepted_by: eventActor(item.accepted_by), timeline });
+    }
+
     const events = [];
+    const handoffs = [];
     const edgeMap = new Map();
 
     for (const item of rawEvents) {
@@ -1777,6 +1709,7 @@ SCRIPT = r"""
       const toCanonical = eventActor(item.to);
       const memberActor = broadcast && kind === "member" ? eventActor(item.member) : null;
       const directed = Boolean(!broadcast && senderCanonical && toCanonical);
+      const canReadMessage = Boolean(owner && directed && Object.hasOwn(item, "privateSummary"));
       const normalized = {
         id: item.id,
         sender: typeof item.sender === "string" ? item.sender : "",
@@ -1794,10 +1727,22 @@ SCRIPT = r"""
         acknowledged: typeof item.acknowledged === "boolean" ? item.acknowledged : Boolean(item.acknowledged_by),
         acknowledgedBy: normalizeActor(item.acknowledged_by),
         acknowledgedAt: displayText(item.acknowledgedAt),
+        itemNotice: item.itemNotice || null,
+        canReadMessage,
+        privateSummary: canReadMessage ? displayText(item.privateSummary) : null,
+        privateSummarySource: canReadMessage ? item.privateSummarySource : null,
+        publicSummary: directed ? displayText(item.publicSummary) : null,
       };
       events.push(normalized);
 
-      if (directed && senderCanonical !== toCanonical) {
+      if (directed && senderCanonical !== toCanonical && HANDOFF_KINDS.has(kind)) {
+        handoffs.push({
+          id: normalized.id, from: senderCanonical, to: toCanonical, kind,
+          time: normalized.time,
+          acknowledged: kind === "handoff" ? normalized.acknowledged : undefined,
+          acknowledgedAt: normalized.acknowledgedAt,
+          itemNotice: normalized.itemNotice,
+        });
         const key = senderCanonical + "\0" + toCanonical;
         let edge = edgeMap.get(key);
         if (!edge) {
@@ -1828,7 +1773,10 @@ SCRIPT = r"""
       return (b.lastEvent?.id || 0) - (a.lastEvent?.id || 0);
     });
 
-    return { members, membersMap, events, edges, runs, runId, findings, currentRun, historical, recordingOnly };
+    return {
+      members, membersMap, events, edges, handoffs, items, runs, runId, findings, currentRun,
+      historical, recordingOnly, owner, chat: { host: chatHost, url: chatUrl },
+    };
   }
 
   function memberLastTime(member) {
@@ -1960,6 +1908,7 @@ SCRIPT = r"""
     if (app.pinnedRunId === normalized && app.errorKind !== "unknown_run") return;
     // Restore the selected view if the new round also has improvements to show.
     if (app.activeView === "improvements") app.restoreImprovements = true;
+    clearDirectedMessages();
     app.pinnedRunId = normalized;
     app.previousPayload = "";
     app.errorKind = null;
@@ -2000,9 +1949,9 @@ SCRIPT = r"""
     if (!focusKey) return false;
     const candidates = container.querySelectorAll("[data-focus-key]");
     for (const candidate of candidates) {
-      if (candidate.dataset.focusKey === focusKey) {
+      if (candidate.dataset.focusKey === focusKey && !candidate.closest("[hidden]")) {
         candidate.focus({ preventScroll: true });
-        return true;
+        return document.activeElement === candidate;
       }
     }
     return false;
@@ -2170,6 +2119,137 @@ SCRIPT = r"""
     return btn;
   }
 
+  function clearDirectedMessages() {
+    for (const state of app.directedMessages.values()) state.controller?.abort();
+    app.directedMessages.clear();
+  }
+
+  async function readDirectedMessage(event, origin) {
+    const data = displayedSnapshot();
+    if (!data?.owner || !event.canReadMessage) return;
+    let state = app.directedMessages.get(event.id);
+    if (state?.loading) return;
+    if (state?.text !== undefined) {
+      state.open = !state.open;
+      state.full = false;
+      state.origin = origin;
+      renderWorkspace();
+      return;
+    }
+
+    const controller = new AbortController();
+    state = { open: true, loading: true, controller, origin };
+    app.directedMessages.set(event.id, state);
+    renderWorkspace();
+    const query = new URLSearchParams({ token: authToken, run: data.runId || "legacy", event: String(event.id) });
+    try {
+      const response = await fetch("/api/owner/message?" + query, {
+        cache: "no-store", signal: controller.signal, headers: { "X-Swarm-Owner": ownerToken },
+      });
+      if (!response.ok) throw new Error("message unavailable");
+      const payload = await response.json();
+      if (typeof payload.text !== "string") throw new Error("bad message response");
+      state.text = payload.text;
+      const lines = state.text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n", MESSAGE_PREVIEW_LINES + 1);
+      state.hardOverflow = lines.length > MESSAGE_PREVIEW_LINES;
+      state.preview = lines.slice(0, MESSAGE_PREVIEW_LINES).join("\n");
+    } catch (error) {
+      if (error?.name !== "AbortError") state.failed = true;
+    } finally {
+      if (app.directedMessages.get(event.id) === state) {
+        state.loading = false;
+        state.controller = null;
+        renderWorkspace();
+      }
+    }
+  }
+
+  function measureDirectedMessages() {
+    for (const message of document.querySelectorAll(".direct-message-expanded")) {
+      const body = message.querySelector(".direct-message-body");
+      const more = message.querySelector(".direct-message-more");
+      if (!body || !more) continue;
+      const maxHeight = parseFloat(getComputedStyle(body).lineHeight) * MESSAGE_PREVIEW_LINES;
+      const hadFocus = document.activeElement === more;
+      more.hidden = !more.hasAttribute("data-hard-overflow") && body.scrollHeight <= maxHeight + 1;
+      if (more.hidden && hadFocus) {
+        message.previousElementSibling.querySelector(".direct-message-toggle")?.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function scheduleMessageMeasure() {
+    if (app.messageMeasureFrame !== null) return;
+    app.messageMeasureFrame = requestAnimationFrame(() => {
+      app.messageMeasureFrame = null;
+      measureDirectedMessages();
+    });
+  }
+
+  function renderDirectedMessage(event, focusPrefix, showReceipt = true) {
+    const card = el("div", undefined, "direct-message");
+    card.dataset.messageEventId = String(event.id);
+    const summary = event.privateSummary || event.publicSummary;
+    const fallback = event.kind === "handoff" ? "定向交接" : "定向消息";
+    const summaryLabel = event.privateSummarySource === "excerpt" ? "原文摘录" : "摘要";
+    card.append(el("p", summary ? summaryLabel + "　" + summary : fallback, "direct-message-summary"));
+
+    const tools = el("div", undefined, "direct-message-toolbar");
+    if (showReceipt && event.kind === "handoff") {
+      if (event.itemNotice?.canceled) tools.append(el("span", "交接已取消", "meta-chip"));
+      else if (event.acknowledged) tools.append(el("span", "已确认接手", "meta-chip good"));
+      else if (event.itemNotice?.delivery_status === "failed") {
+        tools.append(el("span", "投递待重试", "meta-chip warn"));
+      }
+    }
+    if (!event.canReadMessage || !Number.isSafeInteger(event.id)) {
+      if (tools.childElementCount) card.append(tools);
+      return card;
+    }
+
+    const key = "direct:" + focusPrefix + ":" + event.id;
+    const contentId = "direct-message-" + focusPrefix + "-" + event.id;
+    const state = app.directedMessages.get(event.id);
+    const label = state?.failed ? "重试读取正文" : state?.loading ? "正在读取…"
+      : state?.open ? "收起正文" : "展开正文";
+    const toggle = el("button", label, "btn-subtle direct-message-toggle");
+    toggle.type = "button";
+    toggle.dataset.focusKey = key + ":toggle";
+    toggle.setAttribute("aria-controls", contentId);
+    toggle.setAttribute("aria-expanded", String(Boolean(state?.open)));
+    if (state?.loading) toggle.setAttribute("aria-disabled", "true");
+    toggle.addEventListener("click", () => readDirectedMessage(event, focusPrefix));
+    tools.append(toggle);
+    card.append(tools);
+
+    const expanded = el("div", undefined, "direct-message-expanded");
+    expanded.id = contentId;
+    expanded.hidden = !state?.open;
+    card.append(expanded);
+    if (state?.loading || state?.failed) {
+      const notice = el("p", state.failed ? "正文暂时无法读取。" : "正在读取正文…", "panel-hint");
+      notice.setAttribute("role", "status");
+      expanded.append(notice);
+    } else if (state?.open) {
+      const body = el("pre", state.full ? state.text : state.preview, "direct-message-body");
+      if (!state.full) body.setAttribute("data-preview", "");
+      expanded.append(body);
+      const more = el("button", state.full ? "只看前 10 行" : "显示全文", "btn-subtle direct-message-more");
+      more.type = "button";
+      more.hidden = !state.hardOverflow;
+      if (state.hardOverflow) more.setAttribute("data-hard-overflow", "");
+      more.dataset.focusKey = key + ":more";
+      more.setAttribute("aria-expanded", String(Boolean(state.full)));
+      more.addEventListener("click", () => {
+        state.full = !state.full;
+        renderWorkspace();
+      });
+      expanded.append(more);
+      scheduleMessageMeasure();
+    }
+    return card;
+  }
+
   function renderEventItem(event, focusPrefix) {
     const li = el("li", undefined, "event-item" + (event.directed ? " is-directed" : ""));
     const meta = el("div", undefined, "event-meta");
@@ -2211,14 +2291,8 @@ SCRIPT = r"""
       li.append(body);
     } else if (event.publicText) {
       li.append(el("p", event.publicText, "event-body"));
-    } else if (!event.broadcast && event.kind !== "member") {
-      const placeholder = el("p", undefined, "event-body private-placeholder");
-      const label = event.kind === "handoff" ? "定向交接（私信正文已隐藏）" : "定向消息（私信正文已隐藏）";
-      placeholder.append(el("span", label));
-      if (event.kind === "handoff" && event.acknowledged) {
-        placeholder.append(el("span", "已确认接手", "meta-chip good"));
-      }
-      li.append(placeholder);
+    } else if (event.directed) {
+      li.append(renderDirectedMessage(event, focusPrefix));
     }
     return li;
   }
@@ -2393,140 +2467,6 @@ SCRIPT = r"""
     return panel;
   }
 
-  function computeGraphLayout(members, edges) {
-    const NODE_W = 186;
-    const NODE_H = 69;
-    const COL_GAP = 82;
-    const ROW_GAP = 26;
-    const PAD_X = 28;
-    const PAD_Y = 28;
-
-    const names = members.map(m => m.name);
-    const adj = new Map(names.map(n => [n, []]));
-    const inDeg = new Map(names.map(n => [n, 0]));
-    const outDeg = new Map(names.map(n => [n, 0]));
-    const connected = new Set();
-
-    for (const edge of edges) {
-      if (!adj.has(edge.from) || !adj.has(edge.to)) continue;
-      adj.get(edge.from).push(edge.to);
-      outDeg.set(edge.from, (outDeg.get(edge.from) || 0) + 1);
-      inDeg.set(edge.to, (inDeg.get(edge.to) || 0) + 1);
-      connected.add(edge.from);
-      connected.add(edge.to);
-    }
-
-    const positions = new Map();
-    if (!edges.length) {
-      const cols = Math.max(1, Math.min(3, members.length));
-      members.forEach((member, idx) => {
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        positions.set(member.name, {
-          x: PAD_X + col * (NODE_W + 36),
-          y: PAD_Y + row * (NODE_H + ROW_GAP),
-          w: NODE_W,
-          h: NODE_H,
-        });
-      });
-      const rows = Math.max(1, Math.ceil(members.length / cols));
-      return {
-        width: PAD_X * 2 + cols * NODE_W + Math.max(0, cols - 1) * 36,
-        height: PAD_Y * 2 + rows * NODE_H + Math.max(0, rows - 1) * ROW_GAP,
-        positions,
-      };
-    }
-
-    // Layered BFS from roots (real directed edges only; cycles broken deterministically)
-    const layer = new Map();
-    const connectedList = names.filter(n => connected.has(n));
-    const isolatedList = names.filter(n => !connected.has(n));
-
-    let roots = connectedList.filter(n => (inDeg.get(n) || 0) === 0);
-    if (!roots.length && connectedList.length) {
-      const sorted = connectedList.slice().sort((a, b) => {
-        const leadA = app.data.membersMap.get(a)?.isCoordinator;
-        const leadB = app.data.membersMap.get(b)?.isCoordinator;
-        if (leadA !== leadB) return leadA ? -1 : 1;
-        const diff = (outDeg.get(b) || 0) - (outDeg.get(a) || 0);
-        return diff !== 0 ? diff : a.localeCompare(b, "zh-CN");
-      });
-      roots = [sorted[0]];
-    }
-
-    const queue = [];
-    for (const r of roots) {
-      layer.set(r, 0);
-      queue.push(r);
-    }
-    while (queue.length) {
-      const cur = queue.shift();
-      const curLayer = layer.get(cur);
-      for (const next of adj.get(cur) || []) {
-        if (!layer.has(next)) {
-          layer.set(next, curLayer + 1);
-          queue.push(next);
-        }
-      }
-    }
-    for (const n of connectedList) {
-      if (!layer.has(n)) layer.set(n, 1);
-    }
-
-    const columns = new Map();
-    for (const n of connectedList) {
-      const c = layer.get(n);
-      if (!columns.has(c)) columns.set(c, []);
-      columns.get(c).push(n);
-    }
-    const sortedCols = Array.from(columns.keys()).sort((a, b) => a - b);
-    let maxRows = 1;
-    for (const c of sortedCols) {
-      columns.get(c).sort((a, b) => a.localeCompare(b, "zh-CN"));
-      maxRows = Math.max(maxRows, columns.get(c).length);
-    }
-
-    const mainHeight = maxRows * NODE_H + Math.max(0, maxRows - 1) * ROW_GAP;
-    sortedCols.forEach((colKey, colIdx) => {
-      const items = columns.get(colKey);
-      const colHeight = items.length * NODE_H + Math.max(0, items.length - 1) * ROW_GAP;
-      const startY = PAD_Y + Math.round((mainHeight - colHeight) / 2);
-      items.forEach((name, rowIdx) => {
-        positions.set(name, {
-          x: PAD_X + colIdx * (NODE_W + COL_GAP),
-          y: startY + rowIdx * (NODE_H + ROW_GAP),
-          w: NODE_W,
-          h: NODE_H,
-        });
-      });
-    });
-
-    const connectedWidth = PAD_X * 2 + sortedCols.length * NODE_W + Math.max(0, sortedCols.length - 1) * COL_GAP;
-    let totalWidth = connectedWidth;
-    let totalHeight = PAD_Y * 2 + mainHeight;
-
-    if (isolatedList.length) {
-      const isoCols = Math.max(1, Math.min(Math.max(sortedCols.length, 3), isolatedList.length));
-      const isoStartY = totalHeight + 18;
-      isolatedList.forEach((name, idx) => {
-        const col = idx % isoCols;
-        const row = Math.floor(idx / isoCols);
-        positions.set(name, {
-          x: PAD_X + col * (NODE_W + 32),
-          y: isoStartY + row * (NODE_H + ROW_GAP),
-          w: NODE_W,
-          h: NODE_H,
-        });
-      });
-      const isoRows = Math.ceil(isolatedList.length / isoCols);
-      const isoWidth = PAD_X * 2 + isoCols * NODE_W + Math.max(0, isoCols - 1) * 32;
-      totalWidth = Math.max(totalWidth, isoWidth);
-      totalHeight = isoStartY + isoRows * NODE_H + Math.max(0, isoRows - 1) * ROW_GAP + PAD_Y;
-    }
-
-    return { width: totalWidth, height: totalHeight, positions };
-  }
-
   function edgeKindSummary(kindsMap) {
     const entries = Array.from(kindsMap.entries()).sort((a, b) => b[1] - a[1]);
     if (!entries.length) return "";
@@ -2537,253 +2477,21 @@ SCRIPT = r"""
 
   function renderGraphView() {
     const data = app.data;
-    const frag = document.createDocumentFragment();
-
-    // 1. SVG Topology Panel
-    const graphPanel = el("section", undefined, "panel");
-    graphPanel.setAttribute("aria-labelledby", "graph-heading");
-    const gHead = el("div", undefined, "panel-head");
-    const gTitle = el("h2", "成员协作图");
-    gTitle.id = "graph-heading";
-    gHead.append(gTitle);
-    graphPanel.append(gHead);
-
-    if (!data.members.length) {
-      const empty = el("div", undefined, "empty-state");
-      empty.append(el("strong", "暂无成员与关系记录"));
-      graphPanel.append(empty);
-    } else {
-      const layout = computeGraphLayout(data.members, data.edges);
-      const canvasWrap = el("div", undefined, "graph-canvas-wrap");
-      const svg = svgEl("svg", {
-        class: layout.width > 560 ? "graph-svg is-wide" : "graph-svg",
-        viewBox: "0 0 " + layout.width + " " + layout.height,
-        role: "group",
-        "aria-label": "蜂群成员定向交接关系图",
-      });
-
-      const defs = svgEl("defs");
-      function addMarker(id, cls) {
-        const marker = svgEl("marker", {
-          id,
-          viewBox: "0 0 10 10",
-          refX: "8.5",
-          refY: "5",
-          markerWidth: "7",
-          markerHeight: "7",
-          orient: "auto-start-reverse",
-        });
-        marker.append(svgEl("path", { d: "M 0 1.2 L 9 5 L 0 8.8 z", class: cls }));
-        defs.append(marker);
-      }
-      addMarker("arrow-default", "graph-arrow-default");
-      addMarker("arrow-active", "graph-arrow-active");
-      svg.append(defs);
-
-      // Quick bidirectional lookup
-      const edgeLookup = new Set(data.edges.map(e => e.from + "\0" + e.to));
-
-      const edgesLayer = svgEl("g");
-      for (const edge of data.edges) {
-        const fromBox = layout.positions.get(edge.from);
-        const toBox = layout.positions.get(edge.to);
-        if (!fromBox || !toBox) continue;
-
-        const isBidirectional = edgeLookup.has(edge.to + "\0" + edge.from);
-        const related = app.selectedMember && (edge.from === app.selectedMember || edge.to === app.selectedMember);
-        const dimmed = Boolean(app.selectedMember && !related);
-
-        const gEdge = svgEl("g", {
-          class: "graph-edge" + (related ? " is-related" : "") + (dimmed ? " is-dim" : ""),
-        });
-
-        // Compute anchor points & clean curved path
-        const fromCx = fromBox.x + fromBox.w / 2;
-        const fromCy = fromBox.y + fromBox.h / 2;
-        const toCx = toBox.x + toBox.w / 2;
-        const toCy = toBox.y + toBox.h / 2;
-        const dx = toCx - fromCx;
-        const dy = toCy - fromCy;
-
-        let x1, y1, x2, y2, cx, cy;
-        const offsetSign = isBidirectional ? (edge.from < edge.to ? -1 : 1) : 0;
-
-        if (Math.abs(dx) >= Math.abs(dy) * 0.7) {
-          const right = dx >= 0;
-          x1 = right ? fromBox.x + fromBox.w : fromBox.x;
-          y1 = fromCy + offsetSign * 11;
-          x2 = right ? toBox.x - 2 : toBox.x + toBox.w + 2;
-          y2 = toCy + offsetSign * 11;
-          const midX = (x1 + x2) / 2;
-          const arc = isBidirectional ? offsetSign * 26 : (Math.abs(dy) < 8 ? 0 : Math.sign(dy) * 10);
-          cx = midX;
-          cy = (y1 + y2) / 2 + arc;
-        } else {
-          const down = dy >= 0;
-          x1 = fromCx + offsetSign * 18;
-          y1 = down ? fromBox.y + fromBox.h : fromBox.y;
-          x2 = toCx + offsetSign * 18;
-          y2 = down ? toBox.y - 2 : toBox.y + toBox.h + 2;
-          cx = (x1 + x2) / 2 + (isBidirectional ? offsetSign * 30 : 18);
-          cy = (y1 + y2) / 2;
-        }
-
-        const pathD = "M " + x1.toFixed(1) + " " + y1.toFixed(1)
-          + " Q " + cx.toFixed(1) + " " + cy.toFixed(1) + " "
-          + x2.toFixed(1) + " " + y2.toFixed(1);
-
-        gEdge.append(svgEl("path", {
-          d: pathD,
-          class: "graph-edge-path",
-          "marker-end": related ? "url(#arrow-active)" : "url(#arrow-default)",
-        }));
-        const kindNames = [...edge.kinds.keys()].map(kindLabel).join("、");
-        gEdge.prepend(svgEl("title", undefined,
-          humanName(edge.from) + " → " + humanName(edge.to) + " · " + kindNames));
-        edgesLayer.append(gEdge);
-      }
-      svg.append(edgesLayer);
-
-      const nodesLayer = svgEl("g");
-      for (const member of data.members) {
-        const box = layout.positions.get(member.name);
-        if (!box) continue;
-        const selected = app.selectedMember === member.name;
-        const shownName = member.displayName;
-        const stateText = member.stateLabel || STATE_LABELS[member.state];
-        const role = memberRole(member);
-        const gNode = svgEl("g", {
-          class: "graph-node" + (selected ? " is-selected" : ""),
-          tabindex: "0",
-          role: "button",
-          "aria-pressed": String(selected),
-          "aria-label": shownName + "，" + stateText
-            + (role ? "，" + role : "") + (member.task ? "，" + member.task : ""),
-          "data-focus-key": "graph-node:" + member.name,
-        });
-        gNode.append(svgEl("title", undefined, shownName
-          + " (" + stateText + ")"
-          + (member.task ? "\n" + member.task : "")));
-        gNode.append(svgEl("rect", {
-          x: box.x, y: box.y, width: box.w, height: box.h, rx: 10, class: "graph-node-bg",
-        }));
-        gNode.append(svgEl("rect", {
-          x: box.x + 1, y: box.y + 8, width: 4, height: box.h - 16, rx: 2,
-          class: "graph-node-bar " + member.state,
-        }));
-        gNode.append(svgEl("text", {
-          x: box.x + 14, y: box.y + 24, class: "graph-node-name",
-        }, truncateLabel(shownName, 16)));
-
-        const subText = [stateText, role].filter(Boolean).join(" · ");
-        gNode.append(svgEl("text", {
-          x: box.x + 14, y: box.y + 42, class: "graph-node-sub",
-        }, truncateLabel(subText, 19)));
-        if (member.task) {
-          const task = member.task.replace(/\s+/g, " ");
-          gNode.append(svgEl("text", {
-            x: box.x + 14, y: box.y + 58, class: "graph-node-task",
-          }, truncateLabel(task, 24)));
-        }
-
-        gNode.addEventListener("click", () => selectMember(member.name, true));
-        gNode.addEventListener("keydown", event => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            selectMember(member.name, true);
-          }
-        });
-        nodesLayer.append(gNode);
-      }
-      svg.append(nodesLayer);
-      canvasWrap.append(svg);
-      graphPanel.append(canvasWrap);
-
-      const note = el("div", undefined, "graph-note");
-      note.append(el("span", data.edges.length
-        ? "选择成员可查看交接对象与详情。"
-        : "本轮暂无成员间定向往来。"));
-      graphPanel.append(note);
-    }
-    frag.append(graphPanel);
-
-    // 2. Two factual tables underneath: Observed Directed Handoffs + Declared Dependencies
-    const listsGrid = el("div", undefined, "graph-lists");
-
-    // Left: Observed Directed Handoffs
-    const edgePanel = el("section", undefined, "panel");
-    edgePanel.setAttribute("aria-labelledby", "edges-list-title");
-    const epHead = el("div", undefined, "panel-head");
-    const epTitle = el("h2", "成员间的交接与消息");
-    epTitle.id = "edges-list-title";
-    epHead.append(epTitle);
-    edgePanel.append(epHead);
-
-    const epBody = el("div", undefined, "panel-body");
-    if (!data.edges.length) {
-      const empty = el("div", undefined, "empty-state");
-      empty.append(el("strong", "尚无定向交接记录"));
-      epBody.append(empty);
-    } else {
-      const ul = el("ul", undefined, "ledger-list");
-      for (const edge of data.edges) {
-        const li = el("li", undefined, "ledger-item");
-        const head = el("div", undefined, "ledger-item-head");
-        const route = el("div", undefined, "event-route");
-        route.append(
-          createActorButton(edge.from, "edge-f-" + edge.from + "-" + edge.to),
-          el("span", "→", "route-arrow"),
-          createActorButton(edge.to, "edge-t-" + edge.from + "-" + edge.to)
-        );
-        head.append(route);
-        li.append(head);
-
-        const meta = el("div", undefined, "ledger-item-meta");
-        for (const kind of edge.kinds.keys()) {
-          meta.append(el("span", kindLabel(kind), "meta-chip"));
-        }
-        if (edge.lastEvent) {
-          meta.append(el("span", "最近"), timeNode(edge.lastEvent.time, edge.lastEvent.id));
-        }
-        li.append(meta);
-        ul.append(li);
-      }
-      epBody.append(ul);
-    }
-    edgePanel.append(epBody);
-    listsGrid.append(edgePanel);
-
-    // Right: Member-declared Dependencies (verbatim, no fabricated arrows)
-    const depPanel = el("section", undefined, "panel");
-    depPanel.setAttribute("aria-labelledby", "deps-list-title");
-    const dpHead = el("div", undefined, "panel-head");
-    const dpTitle = el("h2", "成员登记的依赖");
-    dpTitle.id = "deps-list-title";
-    const withDeps = data.members.filter(m => Boolean(m.dependency));
-    dpHead.append(dpTitle);
-    depPanel.append(dpHead);
-
-    const dpBody = el("div", undefined, "panel-body");
-    if (!withDeps.length) {
-      const empty = el("div", undefined, "empty-state");
-      empty.append(el("strong", "暂无依赖记录"));
-      dpBody.append(empty);
-    } else {
-      const ul = el("ul", undefined, "ledger-list");
-      for (const member of withDeps) {
-        const li = el("li", undefined, "ledger-item");
-        const head = el("div", undefined, "ledger-item-head");
-        head.append(createActorButton(member.name, "dep-actor"), statusPill(member.state, member.stateLabel));
-        li.append(head, el("p", dependencyLabel(member.dependency), "work-primary"));
-        ul.append(li);
-      }
-      dpBody.append(ul);
-    }
-    depPanel.append(dpBody);
-    listsGrid.append(depPanel);
-
-    frag.append(listsGrid);
-    return frag;
+    const eventsById = new Map(data.events.map(event => [String(event.id), event]));
+    return renderItemRelay({
+      runId: data.runId,
+      items: data.items,
+      members: data.members,
+      handoffs: data.handoffs.filter(handoff => !handoff.itemNotice),
+      el,
+      actorButton: createActorButton,
+      formatTime: formatDateTime,
+      renderMessageDetail(eventId, focusPrefix) {
+        const event = eventsById.get(String(eventId));
+        return event?.directed && (event.canReadMessage || event.publicSummary)
+          ? renderDirectedMessage(event, focusPrefix, false) : null;
+      },
+    });
   }
 
   function renderImprovementsView() {
@@ -2806,6 +2514,71 @@ SCRIPT = r"""
       );
       item.append(el("h3", finding.title), detail);
       list.append(item);
+    }
+    body.append(list);
+    panel.append(head, body);
+    return panel;
+  }
+
+  function renderUserDecisions(data) {
+    if (!data.currentRun || data.currentRun.finished_at_ms !== null) return null;
+    const pending = data.items.filter(item => item.decision?.state === "pending"
+      && Number.isSafeInteger(item.decision.id) && displayText(item.decision.question));
+    if (!pending.length) return null;
+
+    const panel = el("section", undefined, "panel user-decisions");
+    panel.id = "user-decisions";
+    panel.setAttribute("aria-labelledby", "user-decisions-heading");
+    const head = el("div", undefined, "panel-head");
+    const heading = el("h2", "需要你决定");
+    heading.id = "user-decisions-heading";
+    head.append(heading);
+    if (data.chat.url) {
+      const link = el("a", "在 Codex 打开原对话", "actor-link");
+      link.href = data.chat.url;
+      link.rel = "noreferrer";
+      link.dataset.focusKey = "decision:open-chat";
+      head.append(link);
+    }
+
+    const body = el("div", undefined, "panel-body");
+    const host = CHAT_HOST_LABELS[data.chat.host];
+    const destination = host ? host + " 的原对话" : "原对话";
+    body.append(el("p", "把口令粘贴到" + destination + "，在后面补上答复再发送。", "panel-hint"));
+    const list = el("ul", undefined, "user-decision-list");
+    for (const item of pending) {
+      const decision = item.decision;
+      const focusKey = "decision:" + decision.id;
+      const prefix = "蜂窝答复 R" + data.runId + "/D" + decision.id + " ";
+      const row = el("li", undefined, "user-decision");
+      row.dataset.decisionId = String(decision.id);
+      row.append(el("h3", decision.question));
+      if (item.title) row.append(el("p", item.title, "panel-hint"));
+
+      const tools = el("div", undefined, "decision-tools");
+      const token = el("input", undefined, "decision-token");
+      token.readOnly = true;
+      token.value = prefix;
+      token.setAttribute("aria-label", "答复口令");
+      token.dataset.focusKey = focusKey + ":token";
+      const copy = el("button", "复制答复口令", "btn-subtle");
+      copy.type = "button";
+      copy.dataset.focusKey = focusKey + ":copy";
+      const status = el("span", undefined, "panel-hint");
+      status.setAttribute("role", "status");
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(prefix);
+          status.textContent = "已复制";
+        } catch {
+          token.focus();
+          token.select();
+          status.textContent = "已选中口令，可手动复制。";
+        }
+      });
+      tools.append(token, copy, status);
+      row.append(tools);
+      list.append(row);
     }
     body.append(list);
     panel.append(head, body);
@@ -2888,9 +2661,9 @@ SCRIPT = r"""
     // Section 2: Real Directed Peers
     const peersSec = el("section", undefined, "inspector-section");
     const relatedEdges = data.edges.filter(e => e.from === member.name || e.to === member.name);
-    peersSec.append(el("h3", "交接与消息"));
+    peersSec.append(el("h3", "交接记录"));
     if (!relatedEdges.length) {
-      peersSec.append(el("p", "本轮尚无涉及该成员的定向交接或消息。", "panel-hint"));
+      peersSec.append(el("p", "本轮尚无涉及该成员的定向交接。", "panel-hint"));
     } else {
       const ul = el("ul", undefined, "peer-list");
       for (const edge of relatedEdges) {
@@ -2965,17 +2738,29 @@ SCRIPT = r"""
     else if (app.activeView === "messages") content = renderMessagesView();
     else if (app.activeView === "graph") content = renderGraphView();
     else if (app.activeView === "improvements") content = renderImprovementsView();
-    else content = renderHumanOverview();
+    else {
+      content = document.createDocumentFragment();
+      const decisions = renderUserDecisions(app.data);
+      if (decisions) content.append(decisions);
+      content.append(renderHumanOverview());
+    }
 
     stageNode.replaceChildren(content);
-    focusByKey(stageNode, focusKey);
+    measureDirectedMessages();
+    if (focusKey && !focusByKey(stageNode, focusKey)
+        && (app.activeView === "graph" || focusKey.startsWith("decision:") || focusKey.startsWith("direct:"))) {
+      tabNodes.get(app.activeView)?.focus({ preventScroll: true });
+    }
   }
 
   function renderWorkspace() {
     const inspFocus = captureFocusKey(inspectorNode);
     renderStage();
     renderInspector();
-    if (inspFocus) focusByKey(inspectorNode, inspFocus);
+    measureDirectedMessages();
+    if (inspFocus && !focusByKey(inspectorNode, inspFocus) && inspFocus.startsWith("direct:")) {
+      focusByKey(inspectorNode, "inspector-close");
+    }
   }
 
   function renderAll() {
@@ -2987,14 +2772,14 @@ SCRIPT = r"""
     renderWorkspace();
   }
 
-  function buildApiUrl() {
+  function buildApiUrl(path) {
     const query = new URLSearchParams();
     if (authToken) query.set("token", authToken);
     if (app.pinnedRunId !== null && app.pinnedRunId !== "") {
       query.set("run", String(app.pinnedRunId));
     }
     const qs = query.toString();
-    return qs ? "/api?" + qs : "/api";
+    return qs ? path + "?" + qs : path;
   }
 
   async function fetchSnapshot(immediate) {
@@ -3011,8 +2796,19 @@ SCRIPT = r"""
     try {
       const options = { cache: "no-store" };
       if (controller) options.signal = controller.signal;
-      const response = await fetch(buildApiUrl(), options);
+      let response = await fetch(buildApiUrl(ownerToken ? "/api/owner" : "/api"), ownerToken
+        ? { ...options, headers: { "X-Swarm-Owner": ownerToken } } : options);
       if (seq !== app.requestSeq) return;
+      if (ownerToken && response.status === 404) {
+        if (app.data?.owner) {
+          app.data = null;
+          app.previousPayload = "";
+          clearDirectedMessages();
+          renderAll();
+        }
+        response = await fetch(buildApiUrl("/api"), options);
+        if (seq !== app.requestSeq) return;
+      }
       if (response.status === 404 && app.pinnedRunId !== null) {
         app.offline = false;
         app.errorKind = "unknown_run";
@@ -3028,7 +2824,9 @@ SCRIPT = r"""
       app.offline = false;
       app.errorKind = null;
       if (payload !== app.previousPayload) {
-        app.data = normalizeSnapshot(parsed);
+        const next = normalizeSnapshot(parsed);
+        if (next.runId !== app.data?.runId || next.owner !== app.data?.owner) clearDirectedMessages();
+        app.data = next;
         app.snapshotPin = app.pinnedRunId;
         const selected = app.data.membersMap.get(app.selectedMember);
         if (selected) app.selectedMemberLabel = selected.displayName;
@@ -3051,8 +2849,20 @@ SCRIPT = r"""
     }
   }
 
-""" + OVERVIEW_SCRIPT + r"""
+""" + OVERVIEW_SCRIPT + RELAY_SCRIPT + r"""
 
+  window.addEventListener("resize", scheduleMessageMeasure);
+  window.addEventListener("hashchange", () => {
+    const nextOwner = new URLSearchParams(location.hash.slice(1)).get("owner") || "";
+    if (ownerToken === nextOwner) return;
+    app.requestSeq += 1;
+    app.controller?.abort();
+    clearTimeout(app.timerId);
+    clearDirectedMessages();
+    app.data = null;
+    renderAll();
+    location.reload();
+  });
   initStaticControls();
   renderStage();
   updateChromeStatus();

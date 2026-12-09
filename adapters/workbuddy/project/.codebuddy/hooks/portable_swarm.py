@@ -10,6 +10,10 @@ import sys
 
 BOARD = Path(__file__).resolve().parents[1] / 'skills/portable-swarm/scripts/swarm_board.py'
 IDENTIFIER = re.compile(r'[A-Za-z0-9_.:-]{1,256}')
+ITEM_PROMPT = re.compile(
+    r'^(?:蜂窝(?:答复|转派)\s+R[1-9]\d*/[DI][1-9]\d*\s+'
+    r'|/swarm\s+(?:(?:answer|reassign)\s+R[1-9]\d*/[DI][1-9]\d*\s+|retry\s+R[1-9]\d*\b))',
+)
 
 
 def identifier(value):
@@ -67,12 +71,22 @@ def handle(payload):
         return 2
 
     context = f'WorkBuddy 根聊天 session_id={chat}；蜂窝板 {board}；swarm={mode}。'
-    if task_key:
+    prompt = payload.get('prompt')
+    is_item_prompt = event == 'UserPromptSubmit' and isinstance(prompt, str) and ITEM_PROMPT.match(prompt.strip())
+    if is_item_prompt:
+        context += (' 用户提交了事项操作。核对本根聊天的板、指定轮次和编号，'
+                    '沿用现有事项，按项目规则调用原生 Agent 投递。')
+    elif task_key:
         context += f' 真正的新任务可使用本轮键 {task_key}。'
     if exists and mode == 'on':
         current = json.loads(board_command('current', board))
         if current and current['finished_at_ms'] is None:
-            context += f' 开放轮次 {current["run_id"]}；恢复该任务时沿用轮次并先核对待领取交接。'
+            run_id = current['run_id']
+            context += f' 开放轮次 {run_id}。恢复该任务时沿用轮次并先核对待领取交接。'
+            if event == 'UserPromptSubmit' and not is_item_prompt:
+                notices = map(json.loads, board_command('pending', board, '--run', run_id).splitlines())
+                if any(notice.get('notification') and notice.get('delivery_status') != 'sent' for notice in notices):
+                    context += ' 当前轮有待核对的事项投递，请按事件号查看 pending 和宿主回执。'
     print(json.dumps({
         'hookSpecificOutput': {'hookEventName': event, 'additionalContext': context},
     }, ensure_ascii=False))

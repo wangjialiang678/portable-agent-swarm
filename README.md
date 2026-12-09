@@ -24,6 +24,19 @@ python3 "$tool" ack "$board" --event "$event" --recipient verifier --json
 
 上面后两步由接收者执行。协调者通过宿主通知其领取；会话恢复、收到结果与收口时，检查 pending 并补发遗漏的通知。首次领取返回 `claimed:true`，重试返回 false。接手和完成分别记录。交叉处理多轮时，在命令中显式带上 start 返回的 `--run ID`。裸 `init` 仍适合一次性演示。可用 `init --host … --chat … --legacy-board <旧板>` 接入尚存在的旧板。收件标签只用于分工，板文件需要限制访问权限。
 
+## 一份成果怎样交到下一个人手里？
+
+例如领队把“终面提纲”交给访谈整理员：创建后有稳定的事项编号。整理员领取并交付，复核员可以退回“第二问缺候选人原话”，随后在同一事项验收修订稿。面板的协作视图从这份提纲展开，显示当前负责人、按次序发生的变更及验收人。选一个队友，可以聚焦与这个人有关的直接交接。旧轮次的定向交接保留原记录。[看一份被退回的终面提纲](docs/item-relay.png)
+
+在**最初派工的聊天**中使用下面两种说法，把示例编号换成面板显示的编号：
+
+| 你想做什么 | 在聊天中输入 |
+| --- | --- |
+| 换一位成员接手已有成果 | `蜂窝转派 R5/I12 给 reviewer` |
+| 回答队友明确提出的问题 | `蜂窝答复 R5/D18 采用方案 A` |
+
+R 表示轮次，I 表示事项，D 表示一次提问。负责人可以交付，指定的验收人可以退回或确认。只有明确未答的问题会在首页出现“需要你决定”。在原聊天作答后，提问者收到通知；保留页面即可看到问题移出待答区。宿主的送达能力和恢复方式见 [Codex](adapters/codex/README.md)、[WorkBuddy](adapters/workbuddy/README.md) 和 [DSH](adapters/dsh/README.md)。遇到暂时无法唤醒的成员，通知保留待处理。
+
 ## 每轮收工
 
 协调者完成独立验收后执行 `python3 "$tool" finish "$board" --run ID --outcome completed --require-ack --findings-only`。正常结束时直接在聊天交付成果。只有整轮结束且存在有证据的协作问题，聊天和面板才出现改进建议。例如，一项交接在轮次中断时仍无人领取，可以定位到原始事件，恢复时先找到接手人。需要排查原始时间或交接记录时，可显式运行 `python3 "$tool" review "$board" --run ID`。失败或中断分别记录为 failed 或 interrupted。
@@ -44,6 +57,12 @@ python3 skills/portable-swarm/scripts/swarm_view.py --board "$board" --port 0
 复制终端输出的完整本机链接。前台运行时按 Ctrl+C 关闭服务。在 macOS/Linux 需要跨轮复用链接时，运行同一命令并加 `--ensure`。Codex 本机在该命令加 `--codex-thread "$CODEX_THREAD_ID"`，可补显示未登记的直接子代理。链接仅在运行服务的设备上可用。用远程宿主时，协调者在聊天里列出同样的状态和更新时间。
 
 参考 [Google Antigravity Swarm](https://antigravity.google/docs/swarm/)、[DSH 上游](https://github.com/deepseek-ai/deepseek-harness)、[WorkBuddy 官方文档](https://www.codebuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Task-Bar)。
+
+### 查看自己的定向消息
+
+用 `swarm_view.py --ensure --owner --board "$board"` 取得本机个人链接。Codex 追加 `--codex-thread "$CODEX_THREAD_ID"`，其他宿主可用 `--chat-host workbuddy` 或 `--chat-host dsh`。消息先用一至三行说清交了什么；展开查看前十行，长消息再点一次读全文。新消息可用 `post … --summary '请复核终面第二问的原话'` 提供简短的人工摘要，历史消息可从原文提取开头供辨认。[看十行预览的实际效果](docs/message-preview.png)
+
+个人链接包含读取私信的凭据。给其他人看团队进展时，用同一命令省略 `--owner` 获取共享链接；该链接只提供公开记录与定向往来的元数据。本机链接只在运行服务的机器可达。
 
 ## 任务开始后能再加人吗？
 
@@ -66,4 +85,4 @@ flowchart LR
 
 实测一次项目评审：共有 10 位成员参与，按子线程开始到首次任务完成的时间段计算，峰值重叠 9 位。测试编写者和执行者在重叠期间有直接往返。首次断言没处理题目的分类前缀，执行者退回，作者修正，复跑后复现了跨轮重复提问。该轮旧板只保存了协调者的一条简报。宿主消息证明了协作，旧板未能单独还原过程。这是加入成员与进展视图的起点。模型对“已经派单”的文字描述不能代替运行事件。
 
-[Orca 的 Bots 设计、源码与本项目的取舍](docs/orca-research.md) · [阅读复刻笔记](article.md) · [查看独立测试及三端验证记录](docs/verification.md)
+[Orca 的 Bots 设计、源码与本项目的取舍](docs/orca-research.md) · [未来版本参考：长期队友与外部触发](docs/future-bots.md) · [阅读复刻笔记](article.md) · [查看独立测试及三端验证记录](docs/verification.md)

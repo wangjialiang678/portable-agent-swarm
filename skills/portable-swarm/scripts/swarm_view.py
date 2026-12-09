@@ -21,15 +21,24 @@ import tempfile
 import time
 from urllib.parse import parse_qsl
 
-from swarm_board import handoff_acknowledgements, iter_events, list_runs, open_board, resolve_run, stored_findings
-from swarm_codex import iso_time, merge_codex_members
+from swarm_board import (
+    handoff_acknowledgements, has_runs, item_notice_metadata, iter_events, list_runs,
+    open_board, owner_message_summaries, public_items, resolve_run, stored_findings, target_name,
+)
+from swarm_codex import codex_thread_id, iso_time, merge_codex_members
 from swarm_panel import HTML, SCRIPT, STYLE
 
 
 BROADCAST = {"@all", "all"}
 COORDINATOR = "coordinator"
-VIEW_PROTOCOL_VERSION = 5
+VIEW_PROTOCOL_VERSION = 7
 VIEW_VERSION = f"{VIEW_PROTOCOL_VERSION}:{sha256(HTML).hexdigest()}"
+CHAT_HOSTS = ("codex", "workbuddy", "dsh")
+OWNER_HEADER = "X-Swarm-Owner"
+OWNER_API = "/api/owner"
+MESSAGE_API = "/api/owner/message"
+SYSTEM_EVENT_KINDS = {"mode", "member", "review", "item"}
+SUMMARY_LIMIT = 96
 STATES = {
     "active": "active", "running": "active", "working": "active", "活跃": "active",
     "waiting": "waiting", "idle": "waiting", "等待": "waiting",
@@ -55,6 +64,54 @@ class UnknownRun(ValueError):
     pass
 
 
+class UnknownPrivateMessage(ValueError):
+    pass
+
+
+def is_private_message(sender, recipient, kind):
+    if not display_value(kind) or kind.strip().casefold() in SYSTEM_EVENT_KINDS:
+        return False
+    try:
+        target_name(display_value(sender) or "")
+        target_name(display_value(recipient) or "")
+    except ValueError:
+        return False
+    return True
+
+
+def summarize_message(message, registered_summary):
+    if registered_summary := display_value(registered_summary):
+        text, source = registered_summary, "public"
+    elif message := display_value(message):
+        text = re.split(r"[\r\n]|(?<=[。！？])|(?<=[.!?])\s+", message, maxsplit=1)[0]
+        source = "excerpt"
+    else:
+        return None, None
+    text = " ".join(text.split())
+    if len(text) > SUMMARY_LIMIT:
+        text = text[:SUMMARY_LIMIT - 1].rstrip() + "…"
+    return text, source
+
+
+def read_private_message(database, run_id, event_id):
+    with open_board(database, "ro") as connection:
+        connection.execute("BEGIN")
+        if has_runs(connection):
+            row = connection.execute(
+                "SELECT sender, recipient, kind, text FROM events WHERE id = ? AND run_id IS ?",
+                (event_id, run_id),
+            ).fetchone()
+        elif run_id is None:
+            row = connection.execute(
+                "SELECT sender, recipient, kind, text FROM events WHERE id = ?", (event_id,),
+            ).fetchone()
+        else:
+            row = None
+    if row is None or not isinstance(row[3], str) or not is_private_message(*row[:3]):
+        raise UnknownPrivateMessage("message not found")
+    return {"text": row[3]}
+
+
 def codex_window(runs, selected):
     for index, run in enumerate(runs):
         if run["run_id"] == selected:
@@ -66,7 +123,7 @@ def codex_window(runs, selected):
     return None
 
 
-def read_snapshot(database, codex_thread=None, run_id=None):
+def read_snapshot(database, codex_thread=None, run_id=None, *, chat_host=None, owner=False):
     with open_board(database, "ro") as connection:
         connection.execute("BEGIN")
         try:
@@ -77,13 +134,27 @@ def read_snapshot(database, codex_thread=None, run_id=None):
         rows = list(iter_events(connection, run_id=selected))
         findings = stored_findings(connection, selected, rows=rows)
         acknowledgements = handoff_acknowledgements(connection, selected)
+        items = public_items(connection, selected) if selected is not None else []
+        item_notices = item_notice_metadata(connection, selected) if selected is not None else {}
+        message_summaries = {
+            entry["event_id"]: entry["summary"] for entry in owner_message_summaries(connection, selected)
+        } if owner else {}
 
     members, events = {}, []
+    item_changes = {change["event_id"] for item in items for change in item["timeline"]}
+    item_summaries = {
+        (item["id"], change["version"]): display_value(change["summary"]) or item["title"]
+        for item in items for change in item["timeline"]
+    } if owner else {}
 
     def get_member(name):
         return members.setdefault(name, {"name": name, "state": "unknown"})
 
     for event_id, sender, recipient, kind, message, timestamp in rows:
+        notice = item_notices.get(event_id)
+        # The public item projection already represents changes and answers.
+        if event_id in item_changes or (not owner and notice and notice["notification"] == "decision_answer"):
+            continue
         sender_name = member_name(sender)
         recipient_name = member_name(recipient)
         if kind != "mode":
@@ -130,6 +201,11 @@ def read_snapshot(database, codex_thread=None, run_id=None):
             event["text"] = message
             if sender_name and kind != "mode":
                 get_member(sender_name)["message"] = event
+        elif owner and isinstance(message, str) and is_private_message(sender, recipient, kind):
+            summary = message_summaries.get(event_id)
+            if not summary and notice:
+                summary = item_summaries.get((notice["item_id"], notice["item_version"]))
+            event["privateSummary"], event["privateSummarySource"] = summarize_message(message, summary)
         if kind == "handoff":
             acknowledged_at = acknowledgements.get(event_id)
             event.update(
@@ -137,6 +213,11 @@ def read_snapshot(database, codex_thread=None, run_id=None):
                 acknowledged_at_ms=acknowledged_at,
                 acknowledgedAt=iso_time(acknowledged_at),
             )
+        if notice:
+            event["itemNotice"] = {
+                field: notice[field]
+                for field in ("item_id", "item_version", "notification", "canceled", "delivery_status")
+            }
         events.append(event)
     run = next((run for run in runs if run["run_id"] == selected), None)
     coordinator = None
@@ -163,7 +244,17 @@ def read_snapshot(database, codex_thread=None, run_id=None):
         member_rows = [coordinator, *(member for member in member_rows if member["name"] != COORDINATOR)]
     for member in member_rows:
         member.setdefault("displayName", member["name"])
-    return {"members": member_rows, "events": events, "runs": runs, "run_id": selected, "findings": findings}
+    if chat_host is None and codex_thread:
+        chat_host = "codex"
+    thread_id = codex_thread_id(codex_thread) if chat_host == "codex" and codex_thread else None
+    chat = {"host": chat_host, "url": f"codex://threads/{thread_id}" if thread_id else None}
+    snapshot = {
+        "members": member_rows, "events": events, "runs": runs, "run_id": selected,
+        "findings": findings, "items": items, "chat": chat,
+    }
+    if owner:
+        snapshot["owner"] = True
+    return snapshot
 
 
 def csp_hash(value):
@@ -180,23 +271,28 @@ def health_proof(instance, challenge):
     return hmac.digest(instance.encode("ascii"), challenge.encode("ascii"), "sha256").hex()
 
 
-def view_query(query, token):
+def view_query(query, token, *, detail=False):
+    allowed = {"token", "run", "event"} if detail else {"token", "run"}
     try:
-        fields = parse_qsl(query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2)
+        fields = parse_qsl(
+            query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=len(allowed),
+        )
     except ValueError:
         return None
     values = dict(fields)
-    if len(values) != len(fields) or not values.keys() <= {"token", "run"}:
+    if len(values) != len(fields) or not values.keys() <= allowed or (detail and values.keys() != allowed):
         return None
     supplied = values.get("token", "").encode("utf-8")
     if not secrets.compare_digest(supplied, token.encode("ascii")):
         return None
-    value = values.get("run")
-    if value is None:
-        return values
-    if not re.fullmatch(r"[1-9][0-9]{0,18}", value) or int(value) >= 2**63:
-        return None
-    values["run"] = int(value)
+    for key in values.keys() - {"token"}:
+        value = values[key]
+        if detail and key == "run" and value == "legacy":
+            values[key] = None
+        elif re.fullmatch(r"[1-9][0-9]{0,18}", value) and int(value) < 2**63:
+            values[key] = int(value)
+        else:
+            return None
     return values
 
 
@@ -226,14 +322,17 @@ class ViewHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         challenge = re.fullmatch(r"challenge=([A-Za-z0-9_-]{32})", query)
-        params = view_query(query, self.server.token) if path in {"/", "/api"} else None
+        owner = path in {OWNER_API, MESSAGE_API}
+        params = view_query(query, self.server.token, detail=path == MESSAGE_API) if (
+            owner or path in {"/", "/api"}
+        ) else None
         authorized_probe = path == "/health" and self.server.instance and challenge
-        if self.headers.get_all("Host") != [self.server.host] or not (params or authorized_probe):
+        if (self.headers.get_all("Host") != [self.server.host] or not (params or authorized_probe)
+                or (owner and not self.owner_authorized())):
             self.reply(404, "text/plain; charset=utf-8", b"Not found")
             return
         try:
-            if self.server.database_key and database_key(self.server.database) != self.server.database_key:
-                raise ValueError("board was replaced")
+            self.check_database_identity()
             if authorized_probe:
                 proof = health_proof(self.server.instance, challenge.group(1))
                 self.reply(200, "text/plain; charset=utf-8", b"", proof=proof)
@@ -241,14 +340,35 @@ class ViewHandler(BaseHTTPRequestHandler):
             if path == "/":
                 self.reply(200, "text/html; charset=utf-8", HTML)
                 return
-            snapshot = read_snapshot(self.server.database, self.server.codex_thread, params.get("run"))
+            if path == MESSAGE_API:
+                payload = read_private_message(self.server.database, params["run"], params["event"])
+            else:
+                payload = read_snapshot(
+                    self.server.database, self.server.codex_thread, params.get("run"),
+                    chat_host=getattr(self.server, "chat_host", None), owner=owner,
+                )
+            self.check_database_identity()
         except UnknownRun:
             self.reply(404, "application/json", b'{"error":"run not found"}')
+            return
+        except UnknownPrivateMessage:
+            self.reply(404, "application/json", b'{"error":"message not found"}')
             return
         except (OSError, ValueError, sqlite3.Error):
             self.reply(503, "application/json", b'{"error":"board unavailable"}')
             return
-        self.reply(200, "application/json", json.dumps(snapshot, ensure_ascii=False).encode("utf-8"))
+        self.reply(200, "application/json", json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+
+    def owner_authorized(self):
+        token = getattr(self.server, "owner_token", None)
+        supplied = self.headers.get_all(OWNER_HEADER)
+        return bool(token and token != self.server.token and supplied and len(supplied) == 1 and secrets.compare_digest(
+            supplied[0].encode("utf-8"), token.encode("ascii"),
+        ))
+
+    def check_database_identity(self):
+        if self.server.database_key and database_key(self.server.database) != self.server.database_key:
+            raise ValueError("board was replaced")
 
 
 @contextmanager
@@ -295,6 +415,10 @@ def read_metadata(path):
         value = metadata.get(key)
         if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", value):
             return None
+    owner_token = metadata.get("owner_token")
+    if (not isinstance(owner_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", owner_token)
+            or owner_token in (metadata["token"], metadata["instance"])):
+        metadata.pop("owner_token", None)
     return metadata
 
 
@@ -311,9 +435,10 @@ def write_metadata(path, metadata):
         temporary.unlink(missing_ok=True)
 
 
-def view_url(port, token):
+def view_url(port, token, owner_token=None):
     host = "127.0.0.1" if port == 80 else f"127.0.0.1:{port}"
-    return f"http://{host}/?token={token}"
+    fragment = f"#owner={owner_token}" if owner_token else ""
+    return f"http://{host}/?token={token}{fragment}"
 
 
 def view_is_live(metadata):
@@ -343,7 +468,8 @@ def require_private_board_dir(database):
         raise ValueError("--ensure requires a private board directory owned by the current user")
 
 
-def ensure_view(database, port, token_file, codex_thread):
+def ensure_view(database, port, token_file, codex_thread, chat_host=None, *, owner=False):
+    chat_host = chat_host or ("codex" if codex_thread else None)
     require_private_board_dir(database)
     import fcntl
 
@@ -358,8 +484,9 @@ def ensure_view(database, port, token_file, codex_thread):
         if previous and previous.get("database") == database_key(database) and view_is_live(previous):
             if previous.get("codex_thread") != codex_thread:
                 raise ValueError("the local view is already running with a different Codex root")
-            if previous.get("view_version") == VIEW_VERSION:
-                return view_url(previous["port"], previous["token"])
+            if (previous.get("view_version") == VIEW_VERSION and previous.get("chat_host") == chat_host
+                    and (not owner or previous.get("owner_token"))):
+                return view_url(previous["port"], previous["token"], previous.get("owner_token") if owner else None)
             # Older servers cannot authenticate a shutdown request. Replace their discovery
             # record only once a new listener is ready, leaving their process and port alone.
             reuse_token = True
@@ -377,6 +504,8 @@ def ensure_view(database, port, token_file, codex_thread):
             command.extend(("--token-file", str(token_file.absolute())))
         if codex_thread:
             command.extend(("--codex-thread", codex_thread))
+        if chat_host:
+            command.extend(("--chat-host", chat_host))
         process = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, start_new_session=True, pass_fds=(lock.fileno(),),
@@ -388,8 +517,8 @@ def ensure_view(database, port, token_file, codex_thread):
                     raise ValueError("could not start the local swarm view")
                 current = read_metadata(path)
                 if (current and current != previous and current.get("view_version") == VIEW_VERSION
-                        and view_is_live(current)):
-                    return view_url(current["port"], current["token"])
+                        and (not owner or current.get("owner_token")) and view_is_live(current)):
+                    return view_url(current["port"], current["token"], current.get("owner_token") if owner else None)
                 time.sleep(.05)
             raise ValueError("timed out starting the local swarm view")
         except BaseException:
@@ -398,33 +527,45 @@ def ensure_view(database, port, token_file, codex_thread):
             raise
 
 
-def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=False):
+def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=False, *, chat_host=None, owner=False):
+    chat_host = chat_host or ("codex" if codex_thread else None)
     if lock_fd is not None:
         require_private_board_dir(database)
-    read_snapshot(database, codex_thread)
+    key = database_key(database)
+    read_snapshot(database, codex_thread, chat_host=chat_host)
+    if database_key(database) != key:
+        raise ValueError("board was replaced during startup")
+    owner_token = None
     if reuse_token:
         previous = read_metadata(metadata_path(database))
-        if not previous or previous.get("database") != database_key(database):
+        if not previous or previous.get("database") != key:
             raise ValueError("could not preserve the previous view token")
         token = previous["token"]
+        owner_token = previous.get("owner_token")
     else:
         token = read_token(token_file) if token_file else secrets.token_urlsafe(24)
+    # A managed listener can serve both links without exposing its owner credential
+    # in the shared link. Standalone listeners grant owner access only when requested.
+    if owner or lock_fd is not None:
+        while owner_token is None or owner_token == token:
+            owner_token = secrets.token_urlsafe(32)
     with ThreadingHTTPServer(("127.0.0.1", port), ViewHandler) as server:
         server.database = database
         server.host = "127.0.0.1" if server.server_port == 80 else f"127.0.0.1:{server.server_port}"
         server.token = token
+        server.owner_token = owner_token
         server.instance = None
         server.codex_thread = codex_thread
-        server.database_key = None
+        server.chat_host = chat_host
+        server.database_key = key
         if lock_fd is None:
-            print(view_url(server.server_port, token), flush=True)
+            print(view_url(server.server_port, token, owner_token), flush=True)
         else:
             with os.fdopen(lock_fd, "rb"):
                 server.instance = secrets.token_urlsafe(24)
-                server.database_key = database_key(database)
                 write_metadata(metadata_path(database), {
-                    "port": server.server_port, "token": token, "instance": server.instance,
-                    "database": server.database_key, "codex_thread": codex_thread,
+                    "port": server.server_port, "token": token, "owner_token": owner_token, "instance": server.instance,
+                    "database": server.database_key, "codex_thread": codex_thread, "chat_host": chat_host,
                     "view_version": VIEW_VERSION,
                 })
         server.serve_forever()
@@ -436,7 +577,9 @@ def main():
     parser.add_argument("--port", default=0, type=int)
     parser.add_argument("--token-file", type=Path, metavar="FILE", help="reuse a private token on POSIX")
     parser.add_argument("--ensure", action="store_true", help="print or start a managed local view")
+    parser.add_argument("--owner", action="store_true", help="print a private link for reading directed messages")
     parser.add_argument("--codex-thread", metavar="ROOT_ID", help="include members of this Codex root")
+    parser.add_argument("--chat-host", choices=CHAT_HOSTS, help="identify the original chat for decision replies")
     parser.add_argument("--ensure-lock-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--ensure-reuse-token", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -446,12 +589,16 @@ def main():
         parser.error("--ensure and the managed child options cannot be combined")
     if args.ensure_reuse_token and (args.ensure_lock_fd is None or args.token_file is not None):
         parser.error("managed token reuse requires the managed child lock and no token file")
+    if args.codex_thread and args.chat_host not in (None, "codex"):
+        parser.error("--codex-thread requires the Codex chat host")
     try:
         database = args.board.resolve(strict=True)
         if args.ensure:
-            print(ensure_view(database, args.port, args.token_file, args.codex_thread), flush=True)
+            url = ensure_view(database, args.port, args.token_file, args.codex_thread, args.chat_host, owner=args.owner)
+            print(url, flush=True)
         else:
-            serve_view(database, args.port, args.token_file, args.ensure_lock_fd, args.codex_thread, args.ensure_reuse_token)
+            serve_view(database, args.port, args.token_file, args.ensure_lock_fd, args.codex_thread,
+                       args.ensure_reuse_token, chat_host=args.chat_host, owner=args.owner)
     except KeyboardInterrupt:
         pass
     except (OSError, ValueError, sqlite3.Error) as error:

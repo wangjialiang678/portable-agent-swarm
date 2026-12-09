@@ -9,14 +9,29 @@ description: 在 Codex、WorkBuddy 或 DeepSeek Harness 中协调多代理。用
 
 收到启用指令时，当前会话从这一轮起保持 swarm=on。询问命令用法、引用日志或打开监控面板本身不表示用户要求启用。对当前需求继续工作，后续任务沿用。用户说“仅这次单人”时跳过本轮派单，下一项恢复；“关闭蜂群模式”结束显式模式。其他聊天各自决定。
 
-1. 主代理使用本技能旁的 `scripts/swarm_board.py init` 初始化任务板，并将返回的绝对路径记在当前会话可恢复的上下文或宿主会话记录里。用 `python3 <脚本> post <板> --sender coordinator --to @all --kind mode --text 'swarm=on'` 记录启用。后续任务重用同一块板；已知板不可用时向成员发布新路径。退出时发布 swarm=off 并通知成员。
-2. 给已经参与的成员发送原生消息或在其下次激活时补发。新成员的简报包括当前任务、模式、板路径、责任范围、验收条件和相关事件 ID。负责人负责增派。成员继承工作约定，避免递归派人。只有主代理掌握的全局偏好需用简报显式传递。
-3. 分配查找清点、批量取证、跨来源研究、开发排错和架构判断；选择宿主实际提供的角色及模型。在 Codex 用已配置的具名角色时，选独立上下文（fork_turns="none"）并传简报；完整分叉继承父模型。人数取决于可并行的工作和宿主限额，验证者占一个槽位。只有一个明确事实时可以直接答；不能真实派单时声明实际运行方式。
-4. 报告用 `post <板> --sender <成员> --to <接收人> --kind ready --text <发现>`。用 `read <板> --after <事件编号>` 取增量，所有命令均经 Python 3 运行上述脚本。需要响应时同时通过宿主消息叫到接收人。收件标签对所有有板文件访问权的成员可见。只放本次协作允许共享的材料。成员无法共享本地文件时，由协调者转记交接并通知。
-5. 每个可写文件同一时刻只有一位负责人。对关键结果安排独立验收，真实记录运行次数、退出码、未验证项。失败通知负责人修复。所有人等待但任务尚未完成时，主代理检查依赖并唤醒能解阻的人。收口时说明实测、静态检查或降级各是什么，不根据一次 spawn 或自述推断并发或消息送达。
+## 建板与开工
 
-## 用户能看到的进展
+默认先估算并行收益。能拆出独立产物，或高代价风险值得独立验证，并且收益超过启动、重复读上下文和汇总成本时才派单。显式开启后本聊天持续采用这套约定。单一事实、严格串行的步骤可直接完成。最多十位子代理，受宿主额度约束，测试编写和执行分人承担。
 
-自动派出并行成员或显式开启时，尽早在用户可以访问的本机启动进度页：在 macOS/Linux 运行 `python3 <技能目录>/scripts/swarm_view.py --ensure --board <板>`，把打印的本机链接交给用户。Codex 本机须在同一条命令加 `--codex-thread "$CODEX_THREAD_ID"`，绑定自己的根聊天，以补显示未登记的直接子代理。WorkBuddy 和 DSH 使用基础命令。在没有 POSIX 私有目录和文件锁的系统上，用前台命令 `python3 <技能目录>/scripts/swarm_view.py --board <板> --port 0` 启动一次并复用链接。服务仅监听回环地址。云端无法向用户暴露该地址时，用宿主已有界面或在聊天内直接给成员状态表。不要把链接令牌放进公开仓库。聊天继续时复用已有进度页。
+以下命令用到本技能旁的 `scripts/swarm_board.py`。用当前**根聊天**的稳定标识绑定板。Codex 取根聊天的 `CODEX_THREAD_ID`，DSH 和 WorkBuddy 见各自适配说明。不得拿工作目录或子线程 ID 替代根聊天标识。若宿主不提供标识，为本聊天生成随机键、记在可恢复的宿主会话记录中。同聊天的后续轮次沿用此键。接手仍存在的旧板可在首次 init 时带上 `--legacy-board <旧板>`；旧板路径已失效时明确告知历史缺口。只查询状态时用 `path --host HOST --chat CHAT` 查位置，在板存在时读最后一条 mode。退出时记录 `swarm=off` 并通知成员。
 
-每次派单先登记成员：`python3 <技能目录>/scripts/swarm_board.py member <板> --name <名字> --role <角色> --task <目标> --state active`。等待他人时用 waiting 和 --dependency，阻塞用 blocked，完成用 completed；无法确认用 unknown。协调者将实际宿主状态及里程碑同步到板，成员也可以自报。页面自动刷新最近记录；不把旧快照描述成引擎心跳。发布第一份结果、交给验证、需要用户决定和收工时均及时更新。状态页无需公开内部推理或私信。
+```sh
+board=$(python3 "$tool" init --host codex --chat "$CODEX_THREAD_ID")
+python3 "$tool" post "$board" --sender coordinator --to @all --kind mode --text 'swarm=on'
+python3 "$tool" start "$board" --key "$task_key" --title "$task_title"
+```
+
+`tool` 是脚本绝对路径。每项新任务使用新的 `task_key`，重试或上下文恢复时沿用同一键，保存返回的 `run_id`。用 `current "$board" --key "$task_key"` 可只读找回原轮次。将板、轮次、模式、职责与验收条件传给成员。并发操作明确传 `--run "$run_id"`。每个可写文件同一时间一人负责；由协调者增派、重派和收口。Codex 具名角色用独立上下文，使型号与推理档位走角色配置。成员登记时用简明职责作展示名，例如“访谈整理”“独立复核”，任务说明写清要交付什么。领队置顶并主动登记分工、等待验收和收尾。前端审美、视觉或交互设计在已配置 Antigravity 的团队默认交 Gemini 4 Neon（xhigh），核实实际通道；其他宿主按已安装的模型入口派发，无法使用须说明。对一时无法共享本机文件的成员，协调者转记并通过宿主通知。
+
+## 进展与交接
+
+- 首批派出后，在聊天列出成员、任务和已知进展。用 `member "$board" --run "$run_id" --name NAME --display-name "展示名" --role ROLE --task TASK --state active` 登记。等待或受阻时更新为 waiting / blocked，加 `--dependency`。完成用 completed。状态和阶段结果变化时同步到板和聊天。
+- 用 `python3 <技能目录>/scripts/swarm_view.py --ensure --board "$board"` 启动或复用本机只读进度页，Codex 追加 `--codex-thread "$CODEX_THREAD_ID"`。在缺少 POSIX 私有目录与文件锁的平台，用前台 `--board "$board" --port 0`。仅向当前用户分享带令牌的本机链接。远程宿主不可达时直接在聊天报进展。
+- 要对方接手时，用 `post "$board" --run "$run_id" --sender NAME --to @RECEIVER --kind handoff --text TASK`，取得事件 ID 后用宿主消息唤醒接收者。Codex 恢复已结束成员用 followup_task，WorkBuddy 用 resume。收到通知先查 `pending "$board" --run "$run_id" --recipient RECEIVER`，接手后用 `ack "$board" --run "$run_id" --event ID --recipient RECEIVER --json`。只有 `claimed:true` 的请求获得首次领取。重复返回 false 时查看先前处理结果，避免再次执行。如果领取后崩溃，协调者应核实产物，再决定是否重派。ack 仅说明领取，完成另发结果。纯通报可用 ready，无须确认。板文件内的收件标签不构成权限隔离。
+- 收到成员结果、恢复会话及准备收尾时，协调者检查 `pending "$board" --run "$run_id"`，按事件编号补发仍需处理的通知。SQLite 自身不启动模型；宿主通知失败、成员掉线或宿主崩溃都可能推迟处理。耗时或有副作用的下游操作自行按事件编号去重。
+
+## 每轮复盘
+
+成员完成或宣布本轮中止后，协调者核对交付、独立验收、未确认交接和阻塞。用 `finish "$board" --run "$run_id" --outcome completed --require-ack` 关闭该轮，失败和中断分别用 failed / interrupted。命令将复盘与轮次一起保存，重复收尾可安全重试。用户下次进来时，若仍有未结束的轮次，先恢复工作或按实际结果收口。重复查看用 `review "$board" --run "$run_id"`。
+
+在聊天交付时摘出实测结果、一个影响最大的协作问题和一项下轮行动；没有明显问题就如实报告。时间和交接延迟采用板上的观测值。缺少单代理对照或用量信息时保留未知。建议涉及全局规则或模型配置调整时，单独验证后再改。

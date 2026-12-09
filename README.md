@@ -10,23 +10,31 @@
 
 ## 任务板
 
-在仓库根目录执行以下命令，得到当前任务的私有临时数据库路径。将路径随成员简报传递给同宿主且有相应访问权限的成员。
+在 Codex 根聊天终端，从仓库根目录执行。每个宿主和聊天有独立的私有板，每项任务有独立轮次。示例使用虚构的验收任务。
 
 ```sh
 tool=skills/portable-swarm/scripts/swarm_board.py
-board=$(python3 "$tool" init)
+board=$(python3 "$tool" init --host codex --chat "$CODEX_THREAD_ID")
 python3 "$tool" post "$board" --sender coordinator --to @all --kind mode --text 'swarm=on'
-python3 "$tool" post "$board" --sender writer --to @verifier --kind ready --text '检查两轮里是否重复提出同一问题'
-python3 "$tool" read "$board" --after 1
+python3 "$tool" start "$board" --key interview-check-01 --title '检查跨轮重复提问'
+event=$(python3 "$tool" post "$board" --sender writer --to @verifier --kind handoff --text '复核二面和终面的重复项')
+python3 "$tool" pending "$board" --recipient verifier
+python3 "$tool" ack "$board" --event "$event" --recipient verifier --json
 ```
 
-发帖后用宿主的成员消息发通知；空闲成员按宿主的实际机制恢复。板上所有内容对能读取文件的成员可见，收件标签只用于分工。发送者名称由调用方填写。不同机器或隔离沙箱需要宿主转发；请勿用这里的临时路径做跨设备存储。关闭当前聊天时，按项目约定归档必要的结论。遇到卡住的成员由协调者检查依赖并重新交接。
+上面后两步由接收者执行。协调者通过宿主通知其领取；会话恢复、收到结果与收口时，检查 pending 并补发遗漏的通知。首次领取返回 `claimed:true`，重试返回 false。接手和完成分别记录。交叉处理多轮时，在命令中显式带上 start 返回的 `--run ID`。裸 `init` 仍适合一次性演示。可用 `init --host … --chat … --legacy-board <旧板>` 接入尚存在的旧板。收件标签只用于分工，板文件需要限制访问权限。
+
+## 每轮收工
+
+独立验收结束后，协调者执行 `python3 "$tool" finish "$board" --run ID --outcome completed --require-ack`。失败或中断的轮次可分别标记为 failed 或 interrupted。系统在收口时保存复盘，重复关闭沿用已保存的结果。通过面板或 `python3 "$tool" review "$board" --run ID` 回看。复盘只使用该轮登记的成员状态、交接和时间。不知道单人做同一件事要多久时，不能据此估计提速。
 
 ## 查看实时进度
 
-![四位成员在虚构面试案例中的任务、依赖和状态](docs/progress-demo.png)
+![团队现场：三位成员准备虚构案例的终面提纲](docs/progress-demo.png)
 
-协调者在首批派单时把链接发到聊天里。在本机浏览器打开即可看到每个成员的职责、状态、任务、依赖和最后更新时间，点击成员行可展开详情。页面每两秒读取近期上报。成员正在运行但还没有新回执时，页面会保留上次记录。
+[查看同一案例的交接路线](docs/relay-demo.png) · [观看真实面板更新的短演示](docs/live-demo.gif)
+
+协调者在首批派单时把链接发到聊天里。首页显示任务目标、领队、负责每项工作的人和最近变化。可以换一种方式按交接顺序看，也可以点成员查看具体依据，打开协作图或回看历史复盘。领队固定置顶。成员登记时可用 `--display-name` 选择日常称呼。页面约每两秒读取新数据，已有浏览器页能直接看到成员更新；聊天里由协调者报告阶段性变化。成员正在运行但还没有新回执时，页面会保留上次记录。
 
 ```sh
 python3 "$tool" member "$board" --name verifier --role 验证 --task 复核两轮面试的重复提问 --state active

@@ -19,11 +19,17 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import parse_qsl
 
-from swarm_board import open_board
+from swarm_board import handoff_acknowledgements, iter_events, list_runs, open_board, resolve_run, stored_review
+from swarm_codex import iso_time, merge_codex_members
+from swarm_panel import HTML, SCRIPT, STYLE
 
 
 BROADCAST = {"@all", "all"}
+COORDINATOR = "coordinator"
+VIEW_PROTOCOL_VERSION = 4
+VIEW_VERSION = f"{VIEW_PROTOCOL_VERSION}:{sha256(HTML).hexdigest()}"
 STATES = {
     "active": "active", "running": "active", "working": "active", "活跃": "active",
     "waiting": "waiting", "idle": "waiting", "等待": "waiting",
@@ -45,17 +51,32 @@ def member_name(value):
     return None
 
 
-def read_snapshot(database, codex_thread=None):
+class UnknownRun(ValueError):
+    pass
+
+
+def codex_window(runs, selected):
+    for index, run in enumerate(runs):
+        if run["run_id"] == selected:
+            end = run["finished_at_ms"]
+            if index:
+                next_start = runs[index - 1]["started_at_ms"]
+                end = next_start if end is None else min(end, next_start)
+            return run["started_at_ms"], end
+    return None
+
+
+def read_snapshot(database, codex_thread=None, run_id=None):
     with open_board(database, "ro") as connection:
-        columns = {column[1] for column in connection.execute("PRAGMA table_info(events)")}
-        time_column = next(
-            (name for name in ("created_at", "timestamp", "time", "updated", "updated_at")
-             if name in columns),
-            "NULL",
-        )
-        rows = connection.execute(
-            f"SELECT id, sender, recipient, kind, text, {time_column} FROM events ORDER BY id"
-        ).fetchall()
+        connection.execute("BEGIN")
+        try:
+            selected = resolve_run(connection, run_id)
+        except ValueError as error:
+            raise UnknownRun("run not found") from error
+        runs = list_runs(connection)
+        rows = list(iter_events(connection, run_id=selected))
+        review = stored_review(connection, selected)
+        acknowledgements = handoff_acknowledgements(connection, selected)
 
     members, events = {}, []
 
@@ -65,19 +86,21 @@ def read_snapshot(database, codex_thread=None):
     for event_id, sender, recipient, kind, message, timestamp in rows:
         sender_name = member_name(sender)
         recipient_name = member_name(recipient)
-        if sender_name:
-            get_member(sender_name)
-        if recipient_name:
-            get_member(recipient_name)
+        if kind != "mode":
+            if sender_name:
+                get_member(sender_name)
+            if recipient_name:
+                get_member(recipient_name)
 
         event = {
             "id": event_id,
             "sender": sender,
             "to": recipient,
             "kind": kind,
-            "time": display_value(timestamp),
+            "time": iso_time(timestamp) if type(timestamp) is int else display_value(timestamp),
         }
-        if kind == "member":
+        broadcast = (display_value(recipient) or "").casefold() in BROADCAST
+        if kind == "member" and broadcast:
             try:
                 snapshot = json.loads(message)
             except (TypeError, ValueError, RecursionError):
@@ -85,334 +108,62 @@ def read_snapshot(database, codex_thread=None):
             if isinstance(snapshot, dict) and (name := member_name(snapshot.get("name"))):
                 state = display_value(snapshot.get("state")) or "unknown"
                 updated = display_value(snapshot.get("updated")) or event["time"]
-                get_member(name).update(
+                member = get_member(name)
+                member.update(
                     role=display_value(snapshot.get("role")),
                     task=display_value(snapshot.get("task")),
                     state=STATES.get(state.casefold(), "unknown"),
+                    stateSource="member",
                     dependency=display_value(snapshot.get("dependency")),
                     updated=updated,
                     updateId=event_id,
                 )
-                event.update(member=name, state=members[name]["state"], time=updated)
-        else:
-            broadcast = (display_value(recipient) or "").casefold() in BROADCAST
-            if broadcast:
-                event["text"] = message
-                if sender_name:
-                    get_member(sender_name)["message"] = event
+                if display_name := display_value(snapshot.get("displayName")):
+                    member["displayName"] = display_name
+                event.update(
+                    member=name,
+                    displayName=member.get("displayName", name),
+                    state=member["state"],
+                    time=updated,
+                )
+        elif broadcast:
+            event["text"] = message
+            if sender_name and kind != "mode":
+                get_member(sender_name)["message"] = event
+        if kind == "handoff":
+            acknowledged_at = acknowledgements.get(event_id)
+            event.update(
+                acknowledged=acknowledged_at is not None,
+                acknowledged_at_ms=acknowledged_at,
+                acknowledgedAt=iso_time(acknowledged_at),
+            )
         events.append(event)
+    run = next((run for run in runs if run["run_id"] == selected), None)
+    coordinator = None
+    if run is not None:
+        coordinator = get_member(COORDINATOR)
+        coordinator["isCoordinator"] = True
+        coordinator.setdefault("displayName", "协调者")
+        if not coordinator.get("role"):
+            coordinator["role"] = "主代理"
+        if not coordinator.get("updateId"):
+            finished_at = run["finished_at_ms"]
+            coordinator.update(
+                stateSource="run",
+                stateLabel="负责统筹" if finished_at is None else "本轮已收尾",
+                updated=iso_time(run["started_at_ms"] if finished_at is None else finished_at),
+            )
+        del members[COORDINATOR]
+
     member_rows = list(members.values())
     if codex_thread:
-        from swarm_codex import merge_codex_members
-
-        member_rows = merge_codex_members(database, member_rows, thread_id=codex_thread)
-    return {"members": member_rows, "events": events}
-
-
-STYLE = """
-:root {
-  color-scheme: light;
-  font: 15px/1.4 system-ui, sans-serif;
-  color: #182230;
-  background: #f6f8fb;
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-main { max-width: 88rem; margin: auto; padding: clamp(.75rem, 2.4vw, 2rem); }
-header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem 1rem;
-  flex-wrap: wrap; margin-bottom: .8rem; }
-h1, h2, p, dl, dd { margin: 0; }
-h1 { font-size: clamp(1.5rem, 4vw, 2rem); letter-spacing: -.025em; }
-h2 { font-size: 1rem; margin-bottom: .55rem; }
-#connection, .role, .empty, dt, .event-time, .preview-message { color: #526178; }
-#connection { font-size: .875rem; }
-#connection[data-error] { color: #a32121; }
-#counts { list-style: none; padding: 0; margin: 0 0 .75rem; display: grid; gap: .45rem;
-  grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.count { display: flex; align-items: center; justify-content: space-between; gap: .35rem;
-  padding: .35rem .65rem; border: 1px solid #dbe3ee; border-radius: .5rem; background: #fff; }
-.count strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-.status { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap;
-  font-size: .84rem; }
-.status::before { content: ""; flex: 0 0 .45rem; height: .45rem; border-radius: 50%;
-  background: #65758b; }
-.status.active::before { background: #1a73e8; }
-.status.waiting::before { background: #a65e04; }
-.status.complete::before { background: #188350; }
-.status.blocked::before { background: #ae3434; }
-.table-wrap, #events { background: #fff; border: 1px solid #dbe3ee; border-radius: .5rem; }
-.table-wrap { margin-bottom: 1.35rem; overflow: hidden; }
-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
-th, td { padding: .38rem .65rem; }
-thead th { color: #526178; background: #eff3f8; font-size: .8rem; font-weight: 600; }
-thead th:nth-child(1) { width: 21%; }
-thead th:nth-child(2) { width: 10%; }
-thead th:nth-child(4) { width: 20%; }
-thead th:nth-child(5) { width: 7rem; }
-tbody tr + tr { border-top: 1px solid #e5ebf2; }
-.member-row.expandable { cursor: pointer; }
-.member-row.expandable:hover, .member-row:focus-within { background: #f4f8ff; }
-.member-name, .role, .preview { display: block; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; }
-.member-name { font-weight: 600; }
-.role, .empty, .event-time, .preview-message { font-size: .8rem; }
-.event-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.preview-message, .preview-task { line-height: 1.3; }
-.expand { display: flex; align-items: center; width: 100%; gap: .35rem; overflow: hidden;
-  padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left;
-  font: inherit; }
-.expand::before { content: ""; flex: 0 0 .36rem; height: .36rem;
-  border: solid #526178; border-width: 0 1px 1px 0; transform: rotate(-45deg); }
-.expand[aria-expanded="true"]::before { transform: rotate(45deg) translateY(-.1rem); }
-.expand:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
-.detail td { padding: .6rem .9rem; background: #f6f8fb; overflow-wrap: anywhere; }
-.detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr);
-  gap: .45rem .7rem; font-size: .9rem; }
-.detail dd { white-space: pre-wrap; }
-.detail .event-time { display: block; }
-#events { list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere; }
-#events li { display: grid; gap: .15rem; padding: .625rem .875rem; }
-#events li + li { border-top: 1px solid #e5ebf2; }
-.event-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .75rem; }
-.event-text { white-space: pre-wrap; }
-@media (max-width: 42rem) {
-  #counts { gap: .25rem; }
-  .count { padding: .3rem .25rem; justify-content: center; gap: .2rem; }
-  .count strong, .count .status { font-size: .8rem; }
-  .count .status::before { display: none; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  table, tbody { display: block; }
-  .member-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "name status time" "task task task" "dependency dependency dependency";
-    align-items: baseline; column-gap: .65rem; row-gap: .2rem; padding: .45rem .65rem; }
-  .member-row td { padding: 0; min-width: 0; }
-  .name-cell { grid-area: name; }
-  .status-cell { grid-area: status; }
-  .task-cell { grid-area: task; }
-  .dependency-cell { grid-area: dependency; font-size: .8rem; color: #526178; }
-  .time-cell { grid-area: time; }
-  .detail:not([hidden]), .detail td { display: block; }
-}
-"""
-
-
-SCRIPT = """
-const states = { active: "活跃", waiting: "等待", complete: "完成", blocked: "阻塞", unknown: "未知" };
-const kinds = { mode: "模式", member: "成员状态", ready: "交付", task: "任务",
-  assign: "分派", message: "消息", check: "验收", handoff: "交接" };
-const membersNode = document.getElementById("members");
-const countsNode = document.getElementById("counts");
-const eventsNode = document.getElementById("events");
-const connection = document.getElementById("connection");
-const countNodes = new Map();
-const expandedMembers = new Set();
-const timeFormat = new Intl.DateTimeFormat("zh-CN", {
-  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-});
-let previous = "";
-
-function node(tag, value, className) {
-  const result = document.createElement(tag);
-  if (value !== undefined) result.textContent = value;
-  if (className) result.className = className;
-  return result;
-}
-
-function eventTime(value, id) {
-  if (!value) return node("span", id ? "#" + id : "—", "event-time");
-  const date = new Date(value);
-  const parsed = !Number.isNaN(date.getTime());
-  const result = node(parsed ? "time" : "span", parsed ? timeFormat.format(date) : value, "event-time");
-  result.title = value;
-  if (parsed) result.dateTime = date.toISOString();
-  return result;
-}
-
-function status(state) {
-  return node("span", states[state], "status " + state);
-}
-
-for (const state of Object.keys(states)) {
-  const item = node("li", undefined, "count");
-  const count = node("strong", "0");
-  item.append(status(state), count);
-  countNodes.set(state, count);
-  countsNode.append(item);
-}
-
-function cell(className) {
-  const result = node("td", undefined, className);
-  result.setAttribute("role", "cell");
-  return result;
-}
-
-function memberRow(member, index, rows) {
-  const row = node("tr", undefined, "member-row");
-  row.setAttribute("role", "row");
-  const name = cell("name-cell");
-  const nameText = node("span", member.name, "member-name");
-  nameText.title = member.name;
-  const memberStatus = cell("status-cell");
-  memberStatus.append(status(member.state));
-  const activity = cell("task-cell");
-  const recent = member.message;
-  const model = [member.model, member.reasoningEffort ? "推理档位 " + member.reasoningEffort : null]
-    .filter(Boolean).join(" · ");
-  activity.append(node("p", member.task || (member.source === "codex" ? "任务说明待上报" : "—"),
-    "preview preview-task"));
-  if (recent?.text) activity.append(node("p", recent.text, "preview preview-message"));
-  const dependency = cell("dependency-cell");
-  dependency.append(node("p", member.dependency || "—", "preview"));
-  const time = cell("time-cell");
-  time.append(recent?.id > (member.updateId || 0)
-    ? eventTime(recent.time, recent.id) : eventTime(member.updated, member.updateId));
-  row.append(name, memberStatus, activity, dependency, time);
-  rows.append(row);
-
-  if (!member.task && !member.dependency && !recent?.text && !model) {
-    name.append(nameText);
-  } else {
-    const button = node("button", undefined, "expand");
-    button.type = "button";
-    button.dataset.member = member.name;
-    button.append(nameText);
-    name.append(button);
-    row.classList.add("expandable");
-    const detail = node("tr", undefined, "detail");
-    detail.setAttribute("role", "row");
-    detail.id = "member-detail-" + index;
-    button.setAttribute("aria-controls", detail.id);
-    const detailCell = cell();
-    detailCell.colSpan = 5;
-    const fields = node("dl");
-    for (const [label, value] of [["当前任务", member.task], ["依赖 / 下一步", member.dependency],
-      ["最近公开消息", recent?.text], ["模型", model]]) {
-      if (!value) continue;
-      const field = node("dd", value);
-      if (label === "最近公开消息") field.append(eventTime(recent.time, recent.id));
-      fields.append(node("dt", label), field);
-    }
-    detailCell.append(fields);
-    detail.append(detailCell);
-    rows.append(detail);
-
-    function setExpanded(open) {
-      detail.hidden = !open;
-      button.setAttribute("aria-expanded", String(open));
-      if (open) expandedMembers.add(member.name);
-      else expandedMembers.delete(member.name);
-    }
-    setExpanded(expandedMembers.has(member.name));
-    button.addEventListener("click", () => setExpanded(detail.hidden));
-    row.addEventListener("click", event => {
-      if (!button.contains(event.target) && !window.getSelection()?.toString()) {
-        setExpanded(detail.hidden);
-      }
-    });
-  }
-  const role = [member.role, member.source === "codex" ? "来自 Codex" : null].filter(Boolean).join(" · ");
-  if (role) name.append(node("p", role, "role"));
-}
-
-function eventRow(event) {
-  const row = node("li");
-  const meta = node("div", undefined, "event-meta");
-  const label = Object.hasOwn(kinds, event.kind) ? kinds[event.kind] : event.kind;
-  meta.append(node("span", label + " · " + event.sender + " → " + event.to),
-    eventTime(event.time, event.id));
-  row.append(meta);
-  if (event.member) {
-    row.append(node("p", event.member + " · " + states[event.state], "event-text"));
-  } else if (event.kind !== "member") {
-    row.append(node("p", event.text ?? "定向消息", "event-text"));
-  }
-  return row;
-}
-
-function render(data) {
-  const focusedMember = document.activeElement.dataset.member;
-  const memberRows = document.createDocumentFragment();
-  let index = 0;
-  for (const [state, count] of countNodes) {
-    const matching = data.members.filter(member => member.state === state);
-    count.textContent = matching.length;
-    for (const member of matching) memberRow(member, ++index, memberRows);
-  }
-  if (!index) {
-    const row = node("tr");
-    const empty = cell("empty");
-    empty.colSpan = 5;
-    empty.textContent = "暂无成员";
-    row.append(empty);
-    memberRows.append(row);
-  }
-  membersNode.replaceChildren(memberRows);
-  if (focusedMember) {
-    const button = Array.from(membersNode.querySelectorAll(".expand"))
-      .find(candidate => candidate.dataset.member === focusedMember);
-    button?.focus({ preventScroll: true });
-  }
-  const rows = document.createDocumentFragment();
-  for (const event of data.events.slice().reverse()) rows.append(eventRow(event));
-  if (!rows.childNodes.length) rows.append(node("li", "暂无事件", "empty"));
-  eventsNode.replaceChildren(rows);
-}
-
-async function refresh() {
-  try {
-    const response = await fetch("/api" + location.search, { cache: "no-store" });
-    if (!response.ok) throw new Error("board unavailable");
-    const payload = await response.text();
-    if (payload !== previous) {
-      render(JSON.parse(payload));
-      previous = payload;
-    }
-    connection.removeAttribute("data-error");
-    connection.textContent = "每 2 秒更新";
-  } catch (error) {
-    connection.setAttribute("data-error", "");
-    connection.textContent = "连接中断，正在重试";
-  } finally {
-    setTimeout(refresh, 2000);
-  }
-}
-
-refresh();
-"""
-
-
-HTML = f"""<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>蜂群进度</title>
-  <style>{STYLE}</style>
-</head>
-<body>
-  <main>
-    <header><h1>蜂群进度</h1><p id="connection" role="status">读取任务板…</p></header>
-    <ul id="counts" aria-label="成员状态人数"></ul>
-    <div class="table-wrap">
-      <table aria-label="成员状态" role="table">
-        <thead role="rowgroup">
-          <tr role="row">
-            <th scope="col">成员</th><th scope="col">状态</th><th scope="col">任务 / 最近公开消息</th>
-            <th scope="col">依赖 / 下一步</th><th scope="col">最近更新</th>
-          </tr>
-        </thead>
-        <tbody id="members" role="rowgroup"></tbody>
-      </table>
-    </div>
-    <section aria-labelledby="events-heading">
-      <h2 id="events-heading">整队事件流</h2>
-      <ol id="events"></ol>
-    </section>
-  </main>
-  <script>{SCRIPT}</script>
-</body>
-</html>
-""".encode("utf-8")
+        window = codex_window(runs, selected)
+        member_rows = merge_codex_members(database, member_rows, thread_id=codex_thread, window=window)
+    if coordinator is not None:
+        member_rows = [coordinator, *(member for member in member_rows if member["name"] != COORDINATOR)]
+    for member in member_rows:
+        member.setdefault("displayName", member["name"])
+    return {"members": member_rows, "events": events, "runs": runs, "run_id": selected, "review": review}
 
 
 def csp_hash(value):
@@ -427,6 +178,26 @@ CSP = (
 
 def health_proof(instance, challenge):
     return hmac.digest(instance.encode("ascii"), challenge.encode("ascii"), "sha256").hex()
+
+
+def view_query(query, token):
+    try:
+        fields = parse_qsl(query, keep_blank_values=True, strict_parsing=True, errors="strict", max_num_fields=2)
+    except ValueError:
+        return None
+    values = dict(fields)
+    if len(values) != len(fields) or not values.keys() <= {"token", "run"}:
+        return None
+    supplied = values.get("token", "").encode("utf-8")
+    if not secrets.compare_digest(supplied, token.encode("ascii")):
+        return None
+    value = values.get("run")
+    if value is None:
+        return values
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", value) or int(value) >= 2**63:
+        return None
+    values["run"] = int(value)
+    return values
 
 
 class ViewHandler(BaseHTTPRequestHandler):
@@ -455,11 +226,9 @@ class ViewHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         challenge = re.fullmatch(r"challenge=([A-Za-z0-9_-]{32})", query)
-        authorized_view = path in {"/", "/api"} and secrets.compare_digest(
-            query.encode("latin-1"), self.server.query
-        )
+        params = view_query(query, self.server.token) if path in {"/", "/api"} else None
         authorized_probe = path == "/health" and self.server.instance and challenge
-        if self.headers.get_all("Host") != [self.server.host] or not (authorized_view or authorized_probe):
+        if self.headers.get_all("Host") != [self.server.host] or not (params or authorized_probe):
             self.reply(404, "text/plain; charset=utf-8", b"Not found")
             return
         try:
@@ -472,7 +241,10 @@ class ViewHandler(BaseHTTPRequestHandler):
             if path == "/":
                 self.reply(200, "text/html; charset=utf-8", HTML)
                 return
-            snapshot = read_snapshot(self.server.database, self.server.codex_thread)
+            snapshot = read_snapshot(self.server.database, self.server.codex_thread, params.get("run"))
+        except UnknownRun:
+            self.reply(404, "application/json", b'{"error":"run not found"}')
+            return
         except (OSError, ValueError, sqlite3.Error):
             self.reply(503, "application/json", b'{"error":"board unavailable"}')
             return
@@ -582,16 +354,25 @@ def ensure_view(database, port, token_file, codex_thread):
     with open_private_file(lock_path, os.O_RDWR | os.O_CREAT) as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         previous = read_metadata(path)
+        reuse_token = False
         if previous and previous.get("database") == database_key(database) and view_is_live(previous):
             if previous.get("codex_thread") != codex_thread:
                 raise ValueError("the local view is already running with a different Codex root")
-            return view_url(previous["port"], previous["token"])
+            if previous.get("view_version") == VIEW_VERSION:
+                return view_url(previous["port"], previous["token"])
+            # Older servers cannot authenticate a shutdown request. Replace their discovery
+            # record only once a new listener is ready, leaving their process and port alone.
+            reuse_token = True
+            if port == previous["port"]:
+                port = 0
 
         command = [
             sys.executable, str(Path(__file__).resolve()), "--board", str(database),
             "--port", str(port), "--ensure-lock-fd", str(lock.fileno()),
         ]
-        if token_file:
+        if reuse_token:
+            command.append("--ensure-reuse-token")
+        elif token_file:
             read_token(token_file)
             command.extend(("--token-file", str(token_file.absolute())))
         if codex_thread:
@@ -606,7 +387,8 @@ def ensure_view(database, port, token_file, codex_thread):
                 if process.poll() is not None:
                     raise ValueError("could not start the local swarm view")
                 current = read_metadata(path)
-                if current and current != previous and view_is_live(current):
+                if (current and current != previous and current.get("view_version") == VIEW_VERSION
+                        and view_is_live(current)):
                     return view_url(current["port"], current["token"])
                 time.sleep(.05)
             raise ValueError("timed out starting the local swarm view")
@@ -616,15 +398,21 @@ def ensure_view(database, port, token_file, codex_thread):
             raise
 
 
-def serve_view(database, port, token_file, lock_fd, codex_thread):
+def serve_view(database, port, token_file, lock_fd, codex_thread, reuse_token=False):
     if lock_fd is not None:
         require_private_board_dir(database)
     read_snapshot(database, codex_thread)
-    token = read_token(token_file) if token_file else secrets.token_urlsafe(24)
+    if reuse_token:
+        previous = read_metadata(metadata_path(database))
+        if not previous or previous.get("database") != database_key(database):
+            raise ValueError("could not preserve the previous view token")
+        token = previous["token"]
+    else:
+        token = read_token(token_file) if token_file else secrets.token_urlsafe(24)
     with ThreadingHTTPServer(("127.0.0.1", port), ViewHandler) as server:
         server.database = database
         server.host = "127.0.0.1" if server.server_port == 80 else f"127.0.0.1:{server.server_port}"
-        server.query = f"token={token}".encode("ascii")
+        server.token = token
         server.instance = None
         server.codex_thread = codex_thread
         server.database_key = None
@@ -637,6 +425,7 @@ def serve_view(database, port, token_file, lock_fd, codex_thread):
                 write_metadata(metadata_path(database), {
                     "port": server.server_port, "token": token, "instance": server.instance,
                     "database": server.database_key, "codex_thread": codex_thread,
+                    "view_version": VIEW_VERSION,
                 })
         server.serve_forever()
 
@@ -649,17 +438,20 @@ def main():
     parser.add_argument("--ensure", action="store_true", help="print or start a managed local view")
     parser.add_argument("--codex-thread", metavar="ROOT_ID", help="include members of this Codex root")
     parser.add_argument("--ensure-lock-fd", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--ensure-reuse-token", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("--port must be between 0 and 65535")
     if args.ensure and args.ensure_lock_fd is not None:
         parser.error("--ensure and the managed child options cannot be combined")
+    if args.ensure_reuse_token and (args.ensure_lock_fd is None or args.token_file is not None):
+        parser.error("managed token reuse requires the managed child lock and no token file")
     try:
         database = args.board.resolve(strict=True)
         if args.ensure:
             print(ensure_view(database, args.port, args.token_file, args.codex_thread), flush=True)
         else:
-            serve_view(database, args.port, args.token_file, args.ensure_lock_fd, args.codex_thread)
+            serve_view(database, args.port, args.token_file, args.ensure_lock_fd, args.codex_thread, args.ensure_reuse_token)
     except KeyboardInterrupt:
         pass
     except (OSError, ValueError, sqlite3.Error) as error:

@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CODEBUDDY_PROJECT_DIR/.codebuddy/hooks/portable_swarm.py\"", "timeout": 20}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CODEBUDDY_PROJECT_DIR/.codebuddy/hooks/portable_swarm.py\"", "timeout": 20}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CODEBUDDY_PROJECT_DIR/.codebuddy/hooks/portable_swarm.py\"", "timeout": 20}]}
+    ]
+  }
+}

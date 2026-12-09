@@ -1,6 +1,6 @@
 # WorkBuddy
 
-从仓库根目录把蜂窝模式装到现有工作区。安装器会复制项目命令、常驻规则和共享 Skill，并保留已有且名称不同的配置。遇到同名内容不一致时先停下。
+从仓库根目录把蜂窝模式装到现有工作区。安装器复制项目命令、常驻规则、共享 Skill 和会话钩子，再把本项目的三个 Hook 条目加入 `.codebuddy/settings.local.json`。遇到同名文件内容不一致时先保留原文件。
 
 ```sh
 sh adapters/workbuddy/install.sh /path/to/workspace
@@ -10,6 +10,16 @@ WorkBuddy 桌面侧在「新建任务」的「选择分组」中选择该文件�
 
 本机 WorkBuddy 5.11.3 使用项目补全选择并发送 `/swarm` 后开启了模式。该版桌面把 `/swarm` 交给主代理，项目规则随会话注入。内置原生子代理独立回报，协调者用共享板登记退回和修订。[运行记录](run-notes.md)
 
+## 同一聊天继续协作
+
+WorkBuddy Code 的 `SessionStart` 和 `UserPromptSubmit` 项目 Hook 将宿主自己的根 `session_id` 注入主会话。协调者也可查询当前主会话 shell 中的 `CODEBUDDY_SESSION_ID`，该变量由本机 5.12.3 捆绑引擎注入。两处都无可用值时，为本聊天生成随机键并记录在对话上下文中。恢复时沿用已有标识，再用 `path` / `init --host workbuddy --chat CHAT` 绑定持久板。在同一工作区打开新聊天时使用新标识。[WorkBuddy Code Hook 事件和字段](https://www.codebuddy.cn/docs/cli/hooks)
+
+每项新任务先判断并行收益，再用 `start` 写入独立轮次。补充要求、恢复或重试沿用原 `run_id`。用 `/swarm status` 查看模式，用 `/swarm review [轮次编号]` 查复盘。正常交付前用 `finish --outcome completed --require-ack` 保存复盘，待领取的交接会阻止关闭轮次。也可在确认结果后用 `/swarm finish [completed|failed|interrupted]` 收尾。失败或中止会保留未确认交接。
+
+主代理发布交接事件后保存 Agent ID，用 WorkBuddy 原生 `Agent` 的 `resume` 参数把事件送给同一成员。成员通过 `pending` 查待办并用 `ack --json` 确认，协调者在恢复、收口时补发。支持 `Stop` Hook 且带 `generation_id` 的会话，在相同请求的轮次仍开放时会收到一次收尾提示，有待领取交接时先复核交接。聊天已关闭或没有原生唤醒手段时，事件保留到恢复时补发。[WorkBuddy Code Hook 停止语义](https://www.codebuddy.cn/docs/cli/hooks)
+
+上述新增 Hook 接线需在当前桌面版本独立验证。先前桌面运行留下了原生 `Agent` 恢复既有成员的记录，未覆盖新的 `pending`、`ack` 和 Stop Hook 联动。[原生 Agent 记录](run-notes.md)
+
 ## 虚构示例
 
 ```sh
@@ -18,4 +28,4 @@ sh adapters/workbuddy/install.sh adapters/workbuddy/demo
 
 在桌面选中 `adapters/workbuddy/demo` 后，发送 `/swarm 读取 brief.md 并完成星砂图书站开放预演`。协调者先读简报并说明判断标准，再分别派原生子代理核对场地和报名，收齐结果后比较两档可接待人数。后续发出一项有两路独立工作的任务，可以观察同一对话是否继承模式。最后发送 `/swarm off`。
 
-可将工作区中的 `.codebuddy/commands/swarm.md`、`.codebuddy/rules/portable-swarm.md` 和 `.codebuddy/skills/portable-swarm/` 移到备份目录，撤销项目安装。
+撤销项目安装时，从 `.codebuddy/settings.local.json` 移除指向 `portable_swarm.py` 的三项 Hook，再将 `.codebuddy/commands/swarm.md`、`.codebuddy/rules/portable-swarm.md`、`.codebuddy/hooks/portable_swarm.py` 和 `.codebuddy/skills/portable-swarm/` 移到备份目录。

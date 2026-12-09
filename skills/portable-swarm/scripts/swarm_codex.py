@@ -105,7 +105,7 @@ def iso_time(milliseconds):
 
 
 @lru_cache(maxsize=128)
-def task_state_from_tail(path, size, mtime_ns, inode, since_ms):
+def task_state_from_tail(path, size, mtime_ns, inode, since_ms, until_ms=None):
     """Cache bounded tail reads by file identity and modification time."""
     start = max(size - TAIL_BYTES, 0)
     with path.open("rb") as log:
@@ -129,14 +129,17 @@ def task_state_from_tail(path, size, mtime_ns, inode, since_ms):
             if not isinstance(raw_time, str):
                 continue
             event_time = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
-            if event_time.tzinfo is not None and int(event_time.timestamp() * 1000) >= since_ms:
+            if event_time.tzinfo is None:
+                continue
+            milliseconds = int(event_time.timestamp() * 1000)
+            if milliseconds >= since_ms and (until_ms is None or milliseconds < until_ms):
                 return TASK_STATES[kind]
         except (ValueError, OverflowError, OSError, RecursionError):
             continue
     return "unknown"
 
 
-def child_state(home, child, child_id, since_ms):
+def child_state(home, child, child_id, since_ms, until_ms=None):
     if since_ms is None or not isinstance(child["rollout_path"], str):
         return "unknown"
     try:
@@ -148,8 +151,10 @@ def child_state(home, child, child_id, since_ms):
         info = path.stat()
         if not stat.S_ISREG(info.st_mode):
             return "unknown"
-        state = task_state_from_tail(path, info.st_size, info.st_mtime_ns, info.st_ino, since_ms)
-        return "unknown" if state == "active" and child["edge_status"] == "closed" else state
+        state = task_state_from_tail(path, info.st_size, info.st_mtime_ns, info.st_ino, since_ms, until_ms)
+        if until_ms is None and state == "active" and child["edge_status"] == "closed":
+            return "unknown"
+        return state
     except (OSError, ValueError, RuntimeError):
         return "unknown"
 
@@ -158,7 +163,7 @@ def member_key(name):
     return name.strip().lstrip("@").casefold() if isinstance(name, str) else ""
 
 
-def merge_codex_members(database, members, *, thread_id=None):
+def merge_codex_members(database, members, *, thread_id=None, window=None):
     """Return the board's members plus eligible, read-only Codex metadata."""
     root = codex_thread_id(thread_id)
     if root is None:
@@ -171,7 +176,7 @@ def merge_codex_members(database, members, *, thread_id=None):
     if not children:
         return members
 
-    started = board_start_ms(database)
+    started, finished = (board_start_ms(database), None) if window is None else window
     merged = list(members)
     registered = {member_key(member.get("name")): index for index, member in enumerate(members)}
     seen = set()
@@ -189,16 +194,21 @@ def merge_codex_members(database, members, *, thread_id=None):
         index = registered.get(key)
         existing = merged[index] if index is not None else {}
         created = epoch_ms(child, "created_at")
-        if not (started and created and created >= started) and not existing.get("updateId"):
+        created_in_scope = started and created and created >= started and (finished is None or created < finished)
+        if not created_in_scope and (window is not None or not existing.get("updateId")):
             continue
         seen.add(key)
 
-        native = {
-            "role": child["agent_role"],
-            "model": child["model"],
-            "reasoningEffort": child["reasoning_effort"],
-            "updated": iso_time(epoch_ms(child, "updated_at")),
-        }
+        updated = epoch_ms(child, "updated_at")
+        # These fields reflect the latest Codex state row, not a historical snapshot.
+        native = {}
+        if finished is None or (updated is not None and started <= updated < finished):
+            native = {
+                "role": child["agent_role"],
+                "model": child["model"],
+                "reasoningEffort": child["reasoning_effort"],
+                "updated": iso_time(updated),
+            }
         supplement = {
             name: value for name, value in native.items()
             if isinstance(value, str) and value and not existing.get(name)
@@ -206,7 +216,7 @@ def merge_codex_members(database, members, *, thread_id=None):
         if not existing.get("updateId"):
             # Markers from an older board or a forked parent history cannot establish current state.
             since = max(started, created) if started and created else None
-            supplement["state"] = child_state(home, child, child_id, since)
+            supplement["state"] = child_state(home, child, child_id, since, finished)
         if index is None:
             merged.append({"name": label, "source": "codex", **supplement})
         elif supplement:
